@@ -24,11 +24,13 @@ import {
   RASA_OPTIONS,
   VEERYA_OPTIONS,
   VIPAKA_OPTIONS,
+  HABIT_OPTIONS,
   getImageUrl,
   speakText,
   generateSpokenText,
   matchesSearchAndFilters,
   getRasaVipakaVeeryaClue,
+  getVeeryaBadgeClass,
 } from './utils/drugHelpers';
 import DrugDetailContent from './components/DrugDetailContent';
 import FlashcardsView from './components/FlashcardsView';
@@ -42,6 +44,7 @@ export default function App() {
   const [theme, setTheme] = useState('light');
   const [activeTab, setActiveTab] = useState('list'); // 'list' | 'flashcards' | 'swipe' | 'quiz'
   const [ttsEnabled, setTtsEnabled] = useState(false);
+  const [ttsRate, setTtsRate] = useState(0.85);
 
   // Browse & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -53,6 +56,7 @@ export default function App() {
     veerya: '',
     vipaka: '',
     family: '',
+    habit: '',
     bookmarksOnly: false,
   });
 
@@ -78,11 +82,12 @@ export default function App() {
   const [swipeDeck, setSwipeDeck] = useState([]);
   const [swipeIndex, setSwipeIndex] = useState(0);
   const [swipeFlipped, setSwipeFlipped] = useState(false);
+  const [swipeHistory, setSwipeHistory] = useState([]);
 
   const searchInputRef = useRef(null);
 
   useEffect(() => {
-    fetch('https://raw.githubusercontent.com/3ekodomo/dgdrugs/refs/heads/main/drugsinfo.json')
+    fetch(`${import.meta.env.BASE_URL}drugsinfo.json`)
       .then((res) => res.json())
       .then((data) => {
         const arr = Array.isArray(data) ? data : data.drugs || [];
@@ -220,6 +225,7 @@ export default function App() {
     setSwipeDeck(deck);
     setSwipeIndex(0);
     setSwipeFlipped(false);
+    setSwipeHistory([]);
   };
 
   useEffect(() => {
@@ -232,6 +238,11 @@ export default function App() {
     if (e) e.stopPropagation();
     const currentDrug = swipeDeck[swipeIndex];
     if (!currentDrug) return;
+
+    setSwipeHistory((prev) => [
+      ...prev,
+      { index: swipeIndex, drug: currentDrug, isKnow, deckLength: swipeDeck.length },
+    ]);
 
     if (isKnow) {
       setSeenDrugsLocal((prev) => {
@@ -249,6 +260,17 @@ export default function App() {
     }, 140);
   };
 
+  const handleUndoSwipe = () => {
+    if (swipeHistory.length === 0) return;
+    const last = swipeHistory[swipeHistory.length - 1];
+    setSwipeHistory((prev) => prev.slice(0, -1));
+    if (!last.isKnow && swipeSettings.repeatDontKnow) {
+      setSwipeDeck((prev) => prev.slice(0, last.deckLength));
+    }
+    setSwipeIndex(last.index);
+    setSwipeFlipped(false);
+  };
+
   const familiesList = useMemo(() => {
     const set = new Set(drugsData.map((d) => d.family).filter(Boolean));
     return [...set].sort((a, b) => a.localeCompare(b));
@@ -260,13 +282,14 @@ export default function App() {
       filters.veerya,
       filters.vipaka,
       filters.family,
+      filters.habit,
       filters.bookmarksOnly,
     ].filter(Boolean).length;
   }, [filters]);
 
   const clearAllFilters = () => {
     setSearchQuery('');
-    setFilters({ rasa: '', veerya: '', vipaka: '', family: '', bookmarksOnly: false });
+    setFilters({ rasa: '', veerya: '', vipaka: '', family: '', habit: '', bookmarksOnly: false });
   };
 
   const processedDrugs = useMemo(() => {
@@ -618,25 +641,53 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Family Dropdown */}
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                      Botanical Family
-                    </label>
-                    <select
-                      value={filters.family}
-                      onChange={(e) =>
-                        setFilters((f) => ({ ...f, family: e.target.value }))
-                      }
-                      className={`w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 ${cardBgClass}`}
-                    >
-                      <option value="">All Families ({familiesList.length})</option>
-                      {familiesList.map((fam) => (
-                        <option key={fam} value={fam}>
-                          {fam}
-                        </option>
-                      ))}
-                    </select>
+                  {/* Family & Habit */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                        Botanical Family
+                      </label>
+                      <select
+                        value={filters.family}
+                        onChange={(e) =>
+                          setFilters((f) => ({ ...f, family: e.target.value }))
+                        }
+                        className={`w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 ${cardBgClass}`}
+                      >
+                        <option value="">All Families ({familiesList.length})</option>
+                        {familiesList.map((fam) => (
+                          <option key={fam} value={fam}>
+                            {fam}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                        Habit (स्वरूप)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {HABIT_OPTIONS.map((h) => (
+                          <button
+                            key={h.value}
+                            onClick={() =>
+                              setFilters((f) => ({
+                                ...f,
+                                habit: f.habit === h.value ? '' : h.value,
+                              }))
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                              filters.habit === h.value
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {h.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -760,19 +811,30 @@ export default function App() {
                           <p className="text-xs sm:text-sm italic text-slate-500 dark:text-slate-400 truncate">
                             {drug.botanical}
                           </p>
-                          {clue && (
-                            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            {drug.family && (
+                              <span className="text-[11px] bg-slate-100 dark:bg-slate-700/60 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300 truncate max-w-[140px]">
+                                {drug.family}
+                              </span>
+                            )}
+                            {drug.veerya && (
+                              <span
+                                className={`text-[11px] font-serif px-2 py-0.5 rounded-md border ${getVeeryaBadgeClass(
+                                  drug.veerya
+                                )}`}
+                              >
+                                {drug.veerya}
+                              </span>
+                            )}
+                            {clue && (
                               <span
                                 title={clue.label}
                                 className="text-[11px] font-bold tracking-wide bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-800/50"
                               >
                                 {clue.code}
                               </span>
-                              <span className="text-[11px] text-slate-400 dark:text-slate-400 truncate">
-                                ({clue.label})
-                              </span>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
 
                         <button
@@ -840,9 +902,11 @@ export default function App() {
             drugsData={drugsData}
             theme={theme}
             ttsEnabled={ttsEnabled}
+            ttsRate={ttsRate}
             bookmarkedIds={bookmarkedIds}
             seenDrugs={seenDrugsLocal}
             onToggleBookmark={toggleBookmark}
+            onToggleKnown={toggleKnown}
             onPreviewImage={setPreviewImage}
           />
         )}
@@ -858,8 +922,13 @@ export default function App() {
             setSwipeSettings={setSwipeSettings}
             onStartSession={startSwipeSession}
             onSwipe={handleSwipe}
+            onUndoSwipe={handleUndoSwipe}
+            canUndo={swipeHistory.length > 0}
+            bookmarkedIds={bookmarkedIds}
+            onToggleBookmark={toggleBookmark}
             theme={theme}
             ttsEnabled={ttsEnabled}
+            ttsRate={ttsRate}
             onPreviewImage={setPreviewImage}
           />
         )}
@@ -1049,6 +1118,27 @@ export default function App() {
                   {Object.keys(drugNotes).length}
                 </span>
                 <span className="text-xs text-slate-500">Personal Notes</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                Audio Speed (TTS)
+              </label>
+              <div className="grid grid-cols-4 gap-2">
+                {[0.75, 0.85, 1.0, 1.25].map((rate) => (
+                  <button
+                    key={rate}
+                    onClick={() => setTtsRate(rate)}
+                    className={`py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      ttsRate === rate
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {rate}x
+                  </button>
+                ))}
               </div>
             </div>
 

@@ -12,6 +12,9 @@ import {
   GitCompare,
   StickyNote,
   Save,
+  ChevronDown,
+  ChevronUp,
+  Leaf,
 } from 'lucide-react';
 import {
   getImageUrl,
@@ -20,6 +23,8 @@ import {
   getPlantnetUrl,
   speakText,
   generateSpokenText,
+  getVeeryaColorClass,
+  getRasaTextColorClass,
 } from '../utils/drugHelpers';
 
 export default function DrugDetailContent({
@@ -38,10 +43,12 @@ export default function DrugDetailContent({
 }) {
   const [editingNote, setEditingNote] = useState(false);
   const [draftNote, setDraftNote] = useState(note || '');
+  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     setDraftNote(note || '');
     setEditingNote(false);
+    setShowMore(false);
   }, [drug?.name, note]);
 
   if (!drug) return null;
@@ -183,10 +190,10 @@ export default function DrugDetailContent({
           {/* Rasa Panchaka Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
-              { title: 'Rasa (रस)', val: drug.rasa },
-              { title: 'Guna (गुण)', val: drug.guna },
-              { title: 'Veerya (वीर्य)', val: drug.veerya },
-              { title: 'Vipaka (विपाक)', val: drug.vipaka },
+              { title: 'Rasa (रस)', val: drug.rasa, colorClass: getRasaTextColorClass(drug.rasa) },
+              { title: 'Guna (गुण)', val: drug.guna, colorClass: '' },
+              { title: 'Veerya (वीर्य)', val: drug.veerya, colorClass: getVeeryaColorClass(drug.veerya) },
+              { title: 'Vipaka (विपाक)', val: drug.vipaka, colorClass: '' },
             ].map((item) => (
               <div
                 key={item.title}
@@ -201,7 +208,9 @@ export default function DrugDetailContent({
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block uppercase tracking-wide mb-1">
                   {item.title}
                 </span>
-                <span className="font-serif font-medium text-sm">{item.val || '-'}</span>
+                <span className={`font-serif font-medium text-sm ${item.colorClass}`}>
+                  {item.val || '-'}
+                </span>
               </div>
             ))}
           </div>
@@ -272,6 +281,59 @@ export default function DrugDetailContent({
             >
               <Info size={18} className="text-emerald-500 shrink-0 mt-0.5" />
               <p className="text-sm text-slate-700 dark:text-slate-300 italic">{drug.info}</p>
+            </div>
+          )}
+
+          {/* Show More (Synonyms & Habit) */}
+          {(drug.synonyms || drug.habit) && (
+            <div
+              className={`rounded-xl border overflow-hidden ${
+                theme === 'black'
+                  ? 'bg-zinc-900/50 border-zinc-800'
+                  : theme === 'dark'
+                  ? 'bg-slate-800/40 border-slate-700'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowMore((s) => !s);
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/30 transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Leaf size={15} />
+                  {showMore ? 'Hide Extra Details' : 'Show More (Synonyms & Habit)'}
+                </span>
+                {showMore ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
+
+              {showMore && (
+                <div className="px-3.5 pb-3.5 pt-1 border-t border-slate-200/70 dark:border-slate-700/60 space-y-3 animation-fadeIn">
+                  {drug.synonyms && (
+                    <div>
+                      <h4 className="text-[11px] uppercase font-bold tracking-wider text-slate-400 mb-0.5">
+                        Important Synonyms (पर्याय)
+                      </h4>
+                      <p className="font-serif text-sm text-slate-700 dark:text-slate-200">
+                        {drug.synonyms}
+                      </p>
+                    </div>
+                  )}
+                  {drug.habit && (
+                    <div>
+                      <h4 className="text-[11px] uppercase font-bold tracking-wider text-slate-400 mb-0.5">
+                        Botanical Habit (स्वरूप)
+                      </h4>
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        {drug.habit}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

@@ -46,7 +46,7 @@ export const getPlantnetUrl = (botanical) => {
   return `https://identify.plantnet.org/k-world-flora/species?search=${query}&sortBy=name&sortOrder=asc`;
 };
 
-export const speakText = (text, e) => {
+export const speakText = (text, e, rate = 0.85) => {
   if (e) e.stopPropagation();
   if (!('speechSynthesis' in window)) {
     alert('Text-to-Speech is not supported in this browser.');
@@ -55,7 +55,7 @@ export const speakText = (text, e) => {
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'hi-IN';
-  utterance.rate = 0.85;
+  utterance.rate = rate;
   window.speechSynthesis.speak(utterance);
 };
 
@@ -75,6 +75,13 @@ export const generateSpokenText = (drug) => {
   return text;
 };
 
+export const HABIT_OPTIONS = [
+  { label: 'Herb', value: 'herb' },
+  { label: 'Shrub', value: 'shrub' },
+  { label: 'Tree', value: 'tree' },
+  { label: 'Climber', value: 'climb' },
+];
+
 export const matchesSearchAndFilters = (drug, searchQuery, filters, bookmarkedIds) => {
   if (filters.bookmarksOnly && !bookmarkedIds.includes(drug.name)) {
     return false;
@@ -91,12 +98,17 @@ export const matchesSearchAndFilters = (drug, searchQuery, filters, bookmarkedId
   if (filters.rasa && !(drug.rasa || '').includes(filters.rasa)) {
     return false;
   }
+  if (filters.habit && !(drug.habit || '').toLowerCase().includes(filters.habit)) {
+    return false;
+  }
   if (searchQuery.trim()) {
     const q = searchQuery.toLowerCase().trim();
     const fields = [
       drug.name,
       drug.botanical,
       drug.family,
+      drug.synonyms,
+      drug.habit,
       drug.rasa,
       drug.guna,
       drug.veerya,
@@ -111,6 +123,46 @@ export const matchesSearchAndFilters = (drug, searchQuery, filters, bookmarkedId
     return fields.some((f) => f && f.toLowerCase().includes(q));
   }
   return true;
+};
+
+export const getVeeryaColorClass = (veerya) => {
+  if (!veerya) return 'text-slate-700 dark:text-slate-300';
+  if (veerya.includes('अनुष्ण')) {
+    return 'text-teal-700 dark:text-teal-300 font-semibold';
+  }
+  if (veerya.includes('उष्ण')) {
+    return 'text-orange-600 dark:text-orange-400 font-semibold';
+  }
+  if (veerya.includes('शीत')) {
+    return 'text-sky-600 dark:text-sky-400 font-semibold';
+  }
+  return 'text-slate-700 dark:text-slate-300';
+};
+
+export const getVeeryaBadgeClass = (veerya) => {
+  if (!veerya) return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+  if (veerya.includes('अनुष्ण')) {
+    return 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800/60';
+  }
+  if (veerya.includes('उष्ण')) {
+    return 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800/60';
+  }
+  if (veerya.includes('शीत')) {
+    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60';
+  }
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+};
+
+export const getRasaTextColorClass = (rasa) => {
+  if (!rasa) return 'text-slate-700 dark:text-slate-300';
+  const first = rasa.split(',')[0].trim();
+  if (first.includes('मधुर')) return 'text-rose-600 dark:text-rose-400 font-semibold';
+  if (first.includes('अम्ल') || first.includes('आम्ल')) return 'text-amber-600 dark:text-amber-400 font-semibold';
+  if (first.includes('लवण')) return 'text-sky-600 dark:text-sky-400 font-semibold';
+  if (first.includes('कटु')) return 'text-red-600 dark:text-red-400 font-semibold';
+  if (first.includes('तिक्त')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
+  if (first.includes('कषाय')) return 'text-amber-700 dark:text-amber-300 font-semibold';
+  return 'text-emerald-700 dark:text-emerald-300 font-semibold';
 };
 
 const RASA_CLUE_MAP = [

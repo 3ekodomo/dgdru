@@ -10,6 +10,12 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  Undo2,
+  Bookmark,
+  BookmarkCheck,
+  Leaf,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   getImageUrl,
@@ -19,6 +25,8 @@ import {
   speakText,
   generateSpokenText,
   getRasaVipakaVeeryaClue,
+  getVeeryaColorClass,
+  getRasaTextColorClass,
 } from '../utils/drugHelpers';
 
 export default function SwipeView({
@@ -30,11 +38,17 @@ export default function SwipeView({
   setSwipeSettings,
   onStartSession,
   onSwipe,
+  onUndoSwipe,
+  canUndo,
+  bookmarkedIds,
+  onToggleBookmark,
   theme,
   ttsEnabled,
+  ttsRate,
   onPreviewImage,
 }) {
   const [showSettings, setShowSettings] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const startXRef = useRef(0);
@@ -47,6 +61,7 @@ export default function SwipeView({
   useEffect(() => {
     setDragX(0);
     setIsDragging(false);
+    setShowMore(false);
     horizontalLockRef.current = null;
   }, [swipeIndex]);
 
@@ -59,6 +74,14 @@ export default function SwipeView({
     [currentDrug, onSwipe]
   );
 
+  const revealCard = useCallback(() => {
+    if (!currentDrug) return;
+    setSwipeFlipped(true);
+    if (ttsEnabled) {
+      speakText(generateSpokenText(currentDrug), null, ttsRate);
+    }
+  }, [currentDrug, setSwipeFlipped, ttsEnabled, ttsRate]);
+
   // Keyboard shortcuts on desktop
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -69,19 +92,22 @@ export default function SwipeView({
         setSwipeFlipped((prev) => {
           const next = !prev;
           if (next && ttsEnabled && currentDrug) {
-            speakText(generateSpokenText(currentDrug));
+            speakText(generateSpokenText(currentDrug), null, ttsRate);
           }
           return next;
         });
       } else if (e.key === 'ArrowRight') {
-        triggerSwipe(true);
+        if (!swipeFlipped) revealCard();
+        else triggerSwipe(true);
       } else if (e.key === 'ArrowLeft') {
         triggerSwipe(false);
+      } else if (e.key.toLowerCase() === 'z' && canUndo && onUndoSwipe) {
+        onUndoSwipe();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isComplete, setSwipeFlipped, ttsEnabled, currentDrug, triggerSwipe]);
+  }, [isComplete, swipeFlipped, setSwipeFlipped, ttsEnabled, ttsRate, currentDrug, triggerSwipe, revealCard, canUndo, onUndoSwipe]);
 
   const handlePointerDown = (e) => {
     if (e.target.closest('button, a, img')) return;
@@ -120,6 +146,22 @@ export default function SwipeView({
       setDragX(0);
     }
     horizontalLockRef.current = null;
+  };
+
+  const handleLeftTap = (e) => {
+    if (Math.abs(dragX) > 6) return;
+    e.stopPropagation();
+    triggerSwipe(false, e);
+  };
+
+  const handleRightTap = (e) => {
+    if (Math.abs(dragX) > 6) return;
+    e.stopPropagation();
+    if (!swipeFlipped) {
+      revealCard();
+    } else {
+      triggerSwipe(true, e);
+    }
   };
 
   const progressPct =
@@ -184,7 +226,7 @@ export default function SwipeView({
                   setSwipeSettings({ ...swipeSettings, repeatDontKnow: e.target.checked })
                 }
               />
-              <span>Re-queue "Don't Know" cards at the end</span>
+              <span>Re-queue "Review" cards at the end</span>
             </label>
 
             <button
@@ -236,21 +278,12 @@ export default function SwipeView({
             </div>
           </div>
 
-          {/* Draggable Swipe Card */}
+          {/* Draggable + Left/Right Tap Swipe Card */}
           <div
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onClick={(e) => {
-              if (Math.abs(dragX) > 6) return;
-              if (!swipeFlipped) {
-                setSwipeFlipped(true);
-                if (ttsEnabled) {
-                  speakText(generateSpokenText(currentDrug));
-                }
-              }
-            }}
             style={{
               transform: `translateX(${dragX}px) rotate(${dragX * 0.04}deg)`,
               transition: isDragging ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)',
@@ -270,6 +303,32 @@ export default function SwipeView({
                 : 'bg-gradient-to-br from-emerald-50 to-white border-slate-200'
             }`}
           >
+            {/* Left Side Tap Zone -> Review */}
+            <div
+              onClick={handleLeftTap}
+              title="Tap left side: Review"
+              className="absolute inset-y-0 left-0 w-1/3 z-10 hover:bg-rose-500/5 dark:hover:bg-rose-500/10 transition-colors flex items-center justify-start pl-3 group/left"
+            >
+              <div className="opacity-0 group-hover/left:opacity-100 transition-opacity bg-white/90 dark:bg-slate-800/90 p-2 rounded-full shadow-md border border-rose-200 dark:border-rose-800">
+                <X className="text-rose-500" size={20} />
+              </div>
+            </div>
+
+            {/* Right Side Tap Zone -> Reveal, then I Know */}
+            <div
+              onClick={handleRightTap}
+              title={swipeFlipped ? 'Tap right side: I Know' : 'Tap right side: Reveal'}
+              className="absolute inset-y-0 right-0 w-1/3 z-10 hover:bg-emerald-500/5 dark:hover:bg-emerald-500/10 transition-colors flex items-center justify-end pr-3 group/right"
+            >
+              <div className="opacity-0 group-hover/right:opacity-100 transition-opacity bg-white/90 dark:bg-slate-800/90 p-2 rounded-full shadow-md border border-emerald-200 dark:border-emerald-800">
+                {swipeFlipped ? (
+                  <Check className="text-emerald-500" size={20} />
+                ) : (
+                  <Eye className="text-emerald-500" size={20} />
+                )}
+              </div>
+            </div>
+
             {/* Swipe Stamp Overlays */}
             {dragX > 35 && (
               <div
@@ -289,7 +348,10 @@ export default function SwipeView({
             )}
 
             {!swipeFlipped ? (
-              <div className="text-center space-y-4">
+              <div
+                className="text-center space-y-4 relative z-0"
+                onClick={revealCard}
+              >
                 <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto bg-emerald-100 dark:bg-emerald-900/30 rounded-full flex items-center justify-center border-4 border-white dark:border-slate-800 shadow-md">
                   <Layers className="text-emerald-600 dark:text-emerald-400" size={32} />
                 </div>
@@ -312,13 +374,13 @@ export default function SwipeView({
                     </div>
                   ) : null;
                 })()}
-                <p className="text-xs sm:text-sm text-slate-400 font-medium uppercase tracking-widest pt-8 animate-pulse">
-                  Tap to reveal · Drag left or right to sort
+                <p className="text-xs sm:text-sm text-slate-400 font-medium uppercase tracking-widest pt-6 animate-pulse">
+                  Tap right to reveal · Left to review
                 </p>
               </div>
             ) : (
-              <div className="h-full flex flex-col animation-fadeIn">
-                <div className="border-b pb-3 mb-4 border-slate-100 dark:border-slate-700/70 flex justify-between items-start gap-2">
+              <div className="h-full flex flex-col animation-fadeIn relative z-0">
+                <div className="border-b pb-3 mb-4 border-slate-100 dark:border-slate-700/70 flex justify-between items-start gap-2 relative z-20">
                   <div>
                     <h2 className="text-2xl font-bold">{currentDrug?.name}</h2>
                     <p className="text-sm text-slate-500 dark:text-slate-400 italic">
@@ -328,15 +390,16 @@ export default function SwipeView({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      speakText(generateSpokenText(currentDrug), e);
+                      speakText(generateSpokenText(currentDrug), e, ttsRate);
                     }}
                     className="p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-500 shrink-0"
+                    title="Listen"
                   >
                     <Volume2 size={20} />
                   </button>
                 </div>
 
-                <div className="space-y-3.5 flex-grow overflow-y-auto pr-1 custom-scrollbar text-sm sm:text-base">
+                <div className="space-y-3.5 flex-grow overflow-y-auto pr-1 custom-scrollbar text-sm sm:text-base relative z-20">
                   {currentDrug?.image && (
                     <div className="w-full h-36 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 relative group">
                       <img
@@ -403,13 +466,17 @@ export default function SwipeView({
                       </h4>
                       <p className="text-sm text-slate-700 dark:text-slate-300 font-serif leading-relaxed">
                         <span className="text-emerald-600 dark:text-emerald-400">रस:</span>{' '}
-                        {currentDrug.rasa} ·{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400">गुण:</span>{' '}
+                        <span className={getRasaTextColorClass(currentDrug.rasa)}>
+                          {currentDrug.rasa}
+                        </span>{' '}
+                        · <span className="text-emerald-600 dark:text-emerald-400">गुण:</span>{' '}
                         {currentDrug.guna}
                         <br />
                         <span className="text-emerald-600 dark:text-emerald-400">वीर्य:</span>{' '}
-                        {currentDrug.veerya} ·{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400">विपाक:</span>{' '}
+                        <span className={getVeeryaColorClass(currentDrug.veerya)}>
+                          {currentDrug.veerya}
+                        </span>{' '}
+                        · <span className="text-emerald-600 dark:text-emerald-400">विपाक:</span>{' '}
                         {currentDrug.vipaka}
                       </p>
                     </div>
@@ -423,44 +490,120 @@ export default function SwipeView({
                       <p className="leading-relaxed font-serif text-sm">{currentDrug.indications}</p>
                     </div>
                   )}
+
+                  {/* Show More (Synonyms & Habit) */}
+                  {(currentDrug?.synonyms || currentDrug?.habit) && (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowMore((s) => !s);
+                        }}
+                        className="w-full px-3 py-2 flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-slate-50/70 dark:bg-slate-800/60"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Leaf size={13} />
+                          {showMore ? 'Hide Extra' : 'Show More (Synonyms & Habit)'}
+                        </span>
+                        {showMore ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      </button>
+                      {showMore && (
+                        <div className="p-3 space-y-2 text-xs sm:text-sm border-t border-slate-200/70 dark:border-slate-700/60">
+                          {currentDrug.synonyms && (
+                            <p className="font-serif">
+                              <strong className="font-sans text-[11px] uppercase text-slate-400 block">
+                                Synonyms (पर्याय)
+                              </strong>
+                              {currentDrug.synonyms}
+                            </p>
+                          )}
+                          {currentDrug.habit && (
+                            <p>
+                              <strong className="text-[11px] uppercase text-slate-400 block">
+                                Habit (स्वरूप)
+                              </strong>
+                              {currentDrug.habit}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-between w-full mt-3 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[11px] font-bold tracking-wider pointer-events-none">
+                  <span className="text-rose-500 uppercase">← Tap Left: Review</span>
+                  <span className="text-emerald-500 uppercase">Tap Right: I Know →</span>
                 </div>
               </div>
             )}
           </div>
 
           {/* Explicit Accessible Action Buttons */}
-          <div className="grid grid-cols-3 gap-3 mt-5 w-full">
+          <div className="grid grid-cols-5 gap-2 mt-5 w-full">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onUndoSwipe && onUndoSwipe();
+              }}
+              disabled={!canUndo}
+              className="py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center font-semibold text-sm transition-colors"
+              title="Undo Last Swipe (Z)"
+            >
+              <Undo2 size={18} />
+            </button>
+
             <button
               onClick={(e) => triggerSwipe(false, e)}
-              className="py-3.5 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center gap-2 font-semibold text-sm transition-colors"
-              title="Don't Know (←)"
+              className="py-3.5 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center gap-1.5 font-semibold text-xs sm:text-sm transition-colors"
+              title="Review (←)"
             >
-              <X size={18} />
+              <X size={17} />
               <span>Review</span>
             </button>
 
             <button
               onClick={() => setSwipeFlipped((f) => !f)}
-              className="py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 font-semibold text-sm transition-colors"
+              className="py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center gap-1 font-semibold text-xs sm:text-sm transition-colors"
               title="Flip Card (Space)"
             >
-              {swipeFlipped ? 'Hide' : 'Reveal'}
+              {swipeFlipped ? <EyeOff size={16} /> : <Eye size={16} />}
+              <span className="hidden sm:inline">{swipeFlipped ? 'Hide' : 'Reveal'}</span>
             </button>
 
             <button
               onClick={(e) => triggerSwipe(true, e)}
-              className="py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-2 font-semibold text-sm transition-colors shadow-md shadow-emerald-600/20"
+              className="py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 font-semibold text-xs sm:text-sm transition-colors shadow-md shadow-emerald-600/20"
               title="I Know (→)"
             >
-              <Check size={18} />
+              <Check size={17} />
               <span>I Know</span>
+            </button>
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleBookmark && currentDrug && onToggleBookmark(currentDrug.name, e);
+              }}
+              className={`py-3.5 rounded-2xl border flex items-center justify-center transition-colors ${
+                currentDrug && bookmarkedIds?.includes(currentDrug.name)
+                  ? 'bg-rose-50 border-rose-200 text-rose-600 dark:bg-rose-900/20 dark:border-rose-800 dark:text-rose-400'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700'
+              }`}
+              title="Bookmark"
+            >
+              {currentDrug && bookmarkedIds?.includes(currentDrug.name) ? (
+                <BookmarkCheck size={18} />
+              ) : (
+                <Bookmark size={18} />
+              )}
             </button>
           </div>
 
-          <p className="hidden sm:block text-xs text-slate-400 mt-4">
-            Drag card or use <kbd className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">←</kbd> Review ·{' '}
-            <kbd className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">Space</kbd> Flip ·{' '}
-            <kbd className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">→</kbd> I Know
+          <p className="hidden sm:block text-xs text-slate-400 mt-4 text-center">
+            Tap right side to reveal/know · Left side to review ·{' '}
+            <kbd className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">Z</kbd> Undo
           </p>
         </>
       )}

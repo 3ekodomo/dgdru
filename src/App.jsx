@@ -28,6 +28,7 @@ import {
   speakText,
   generateSpokenText,
   matchesSearchAndFilters,
+  getRasaVipakaVeeryaClue,
 } from './utils/drugHelpers';
 import DrugDetailContent from './components/DrugDetailContent';
 import FlashcardsView from './components/FlashcardsView';
@@ -695,6 +696,8 @@ export default function App() {
                     const hasNote = Boolean(drugNotes[drug.name]);
                     const imageUrl = getImageUrl(drug.image);
 
+                    const clue = getRasaVipakaVeeryaClue(drug);
+
                     return (
                       <div
                         key={drug.name}
@@ -705,14 +708,29 @@ export default function App() {
                             : cardBgClass + ' hover:border-emerald-300 dark:hover:border-emerald-700'
                         }`}
                       >
-                        {/* Thumbnail */}
+                        {/* Thumbnail (click to preview on desktop) */}
                         {imageUrl ? (
-                          <img
-                            src={imageUrl}
-                            alt={drug.name}
-                            loading="lazy"
-                            className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700"
-                          />
+                          <div
+                            className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 group/thumb"
+                            onClick={(e) => {
+                              if (window.innerWidth >= 1024) {
+                                e.stopPropagation();
+                                setSelectedDrug(drug);
+                                setPreviewImage(imageUrl);
+                              }
+                            }}
+                            title="Click to preview image"
+                          >
+                            <img
+                              src={imageUrl}
+                              alt={drug.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover lg:cursor-zoom-in group-hover/thumb:scale-105 transition-transform duration-200"
+                            />
+                            <div className="hidden lg:flex absolute inset-0 bg-black/35 items-center justify-center opacity-0 group-hover/thumb:opacity-100 transition-opacity pointer-events-none">
+                              <Search className="text-white" size={18} />
+                            </div>
+                          </div>
                         ) : (
                           <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 font-serif font-bold text-lg shrink-0">
                             {drug.name?.[0]}
@@ -742,18 +760,19 @@ export default function App() {
                           <p className="text-xs sm:text-sm italic text-slate-500 dark:text-slate-400 truncate">
                             {drug.botanical}
                           </p>
-                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                            {drug.family && (
-                              <span className="text-[11px] bg-slate-100 dark:bg-slate-700/60 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300 truncate max-w-[140px]">
-                                {drug.family}
+                          {clue && (
+                            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                              <span
+                                title={clue.label}
+                                className="text-[11px] font-bold tracking-wide bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-800/50"
+                              >
+                                {clue.code}
                               </span>
-                            )}
-                            {drug.veerya && (
-                              <span className="text-[11px] font-serif bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">
-                                {drug.veerya}
+                              <span className="text-[11px] text-slate-400 dark:text-slate-400 truncate">
+                                ({clue.label})
                               </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
 
                         <button
@@ -852,6 +871,7 @@ export default function App() {
             bookmarkedIds={bookmarkedIds}
             theme={theme}
             ttsEnabled={ttsEnabled}
+            onPreviewImage={setPreviewImage}
           />
         )}
       </main>

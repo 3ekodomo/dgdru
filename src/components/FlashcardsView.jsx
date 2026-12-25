@@ -18,6 +18,7 @@ import {
   getPlantnetUrl,
   speakText,
   generateSpokenText,
+  getRasaVipakaVeeryaClue,
 } from '../utils/drugHelpers';
 
 export default function FlashcardsView({
@@ -196,11 +197,22 @@ export default function FlashcardsView({
                 <h2 className="text-3xl sm:text-4xl font-bold text-slate-800 dark:text-white tracking-tight">
                   {currentCard.name}
                 </h2>
-                {currentCard.family && (
-                  <p className="text-xs font-medium uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-                    {currentCard.family}
-                  </p>
-                )}
+                {(() => {
+                  const clue = getRasaVipakaVeeryaClue(currentCard);
+                  return clue ? (
+                    <div className="inline-flex flex-col items-center gap-1">
+                      <span
+                        title={clue.label}
+                        className="px-3.5 py-1 rounded-full text-sm font-extrabold tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"
+                      >
+                        {clue.code}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {clue.label}
+                      </span>
+                    </div>
+                  ) : null;
+                })()}
                 <p className="text-xs sm:text-sm text-slate-400 font-medium uppercase tracking-widest pt-8 animate-pulse">
                   Tap or press Space to reveal
                 </p>
@@ -229,7 +241,7 @@ export default function FlashcardsView({
                       <img
                         src={getImageUrl(currentCard.image)}
                         alt={currentCard.name}
-                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                        className="w-full h-full object-cover cursor-zoom-in hover:scale-105 transition-transform duration-300"
                         onClick={(e) => {
                           e.stopPropagation();
                           onPreviewImage(getImageUrl(currentCard.image));

@@ -19,7 +19,7 @@ const QUIZ_TYPES = [
   { id: 'image', label: 'Identify Photo' },
 ];
 
-export default function QuizView({ drugsData, bookmarkedIds, theme, ttsEnabled }) {
+export default function QuizView({ drugsData, bookmarkedIds, theme, ttsEnabled, onPreviewImage }) {
   const [quizType, setQuizType] = useState('mixed');
   const [savedOnly, setSavedOnly] = useState(false);
   const [question, setQuestion] = useState(null);
@@ -277,7 +277,8 @@ export default function QuizView({ drugsData, bookmarkedIds, theme, ttsEnabled }
               <img
                 src={question.imageUrl}
                 alt="Identify plant"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover cursor-zoom-in hover:scale-105 transition-transform duration-300"
+                onClick={() => onPreviewImage && onPreviewImage(question.imageUrl)}
               />
             </div>
           )}

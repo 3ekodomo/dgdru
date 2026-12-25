@@ -112,3 +112,59 @@ export const matchesSearchAndFilters = (drug, searchQuery, filters, bookmarkedId
   }
   return true;
 };
+
+const RASA_CLUE_MAP = [
+  { match: 'कषाय', code: 'Ka', name: 'Kashaya' },
+  { match: 'मधुर', code: 'M', name: 'Madhura' },
+  { match: 'अम्ल', code: 'A', name: 'Amla' },
+  { match: 'आम्ल', code: 'A', name: 'Amla' },
+  { match: 'लवण', code: 'L', name: 'Lavana' },
+  { match: 'कटु', code: 'K', name: 'Katu' },
+  { match: 'तिक्त', code: 'T', name: 'Tikta' },
+];
+
+const VIPAKA_CLUE_MAP = [
+  { match: 'मधुर', code: 'M', name: 'Madhura' },
+  { match: 'अम्ल', code: 'A', name: 'Amla' },
+  { match: 'आम्ल', code: 'A', name: 'Amla' },
+  { match: 'कटु', code: 'K', name: 'Katu' },
+];
+
+const VEERYA_CLUE_MAP = [
+  { match: 'अनुष्णशीत', code: 'An', name: 'Anushnasheeta' },
+  { match: 'अनुष्ण', code: 'An', name: 'Anushna' },
+  { match: 'उष्ण', code: 'U', name: 'Ushna' },
+  { match: 'शीत', code: 'S', name: 'Sheeta' },
+];
+
+export const getRasaVipakaVeeryaClue = (drug) => {
+  if (!drug) return null;
+
+  let rasaItem = null;
+  if (drug.rasa) {
+    if (drug.rasa.includes('प्रधान')) {
+      const pradhanaPart = drug.rasa.split(',').find((p) => p.includes('प्रधान')) || drug.rasa;
+      rasaItem = RASA_CLUE_MAP.find((r) => pradhanaPart.includes(r.match));
+    }
+    if (!rasaItem) {
+      const firstRasa = drug.rasa.split(',')[0].trim();
+      rasaItem = RASA_CLUE_MAP.find((r) => firstRasa.includes(r.match));
+    }
+  }
+
+  const vipakaItem = drug.vipaka
+    ? VIPAKA_CLUE_MAP.find((v) => drug.vipaka.includes(v.match))
+    : null;
+
+  const veeryaItem = drug.veerya
+    ? VEERYA_CLUE_MAP.find((v) => drug.veerya.includes(v.match))
+    : null;
+
+  if (!rasaItem && !vipakaItem && !veeryaItem) return null;
+
+  const code = `${rasaItem?.code || '?'}${vipakaItem?.code || '?'}${veeryaItem?.code || '?'}`;
+  const label = [rasaItem?.name, vipakaItem?.name, veeryaItem?.name].filter(Boolean).join(', ');
+
+  return { code, label };
+};
+

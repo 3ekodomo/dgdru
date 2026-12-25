@@ -130,7 +130,7 @@ export default function DrugDetailContent({
                   src={imageUrl}
                   alt={drug.name}
                   loading="lazy"
-                  className="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition-transform duration-300"
+                  className="w-full h-full object-cover cursor-zoom-in group-hover:scale-105 transition-transform duration-300"
                   onClick={(e) => {
                     e.stopPropagation();
                     onPreviewImage(imageUrl);

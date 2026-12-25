@@ -1,71 +1,126 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Moon, Sun, Search, Volume2, VolumeX, Bookmark, BookmarkCheck, BookOpen, List, Shuffle, ChevronDown, ChevronUp, Image as ImageIcon, Info, X, Layers, Settings2, Check } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Moon,
+  Sun,
+  Search,
+  Volume2,
+  VolumeX,
+  Bookmark,
+  BookmarkCheck,
+  BookOpen,
+  List,
+  LayoutGrid,
+  Layers,
+  HelpCircle,
+  X,
+  SlidersHorizontal,
+  GitCompare,
+  CheckCircle2,
+  RotateCcw,
+  Sparkles,
+  StickyNote,
+} from 'lucide-react';
+import {
+  RASA_OPTIONS,
+  VEERYA_OPTIONS,
+  VIPAKA_OPTIONS,
+  getImageUrl,
+  speakText,
+  generateSpokenText,
+  matchesSearchAndFilters,
+} from './utils/drugHelpers';
+import DrugDetailContent from './components/DrugDetailContent';
+import FlashcardsView from './components/FlashcardsView';
+import SwipeView from './components/SwipeView';
+import QuizView from './components/QuizView';
+import CompareModal from './components/CompareModal';
 
 export default function App() {
   const [drugsData, setDrugsData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [theme, setTheme] = useState('light');
-  const [activeTab, setActiveTab] = useState('list');
+  const [activeTab, setActiveTab] = useState('list'); // 'list' | 'flashcards' | 'swipe' | 'quiz'
   const [ttsEnabled, setTtsEnabled] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortMode, setSortMode] = useState('name'); 
-  const [bookmarkedIds, setBookmarkedIds] = useState([]);
-  
-  // Accordion state for List View
-  const [expandedId, setExpandedId] = useState(null);
 
-  // Flashcard state
-  const [flashcardIndex, setFlashcardIndex] = useState(0);
-  const [isFlipped, setIsFlipped] = useState(false);
+  // Browse & Filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState('name'); // 'name' | 'family'
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState({
+    rasa: '',
+    veerya: '',
+    vipaka: '',
+    family: '',
+    bookmarksOnly: false,
+  });
+
+  // Selection & Modals
+  const [selectedDrug, setSelectedDrug] = useState(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
+  const [compareDrugs, setCompareDrugs] = useState([]);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [statsModalOpen, setStatsModalOpen] = useState(false);
+
+  // Persisted user data
+  const [bookmarkedIds, setBookmarkedIds] = useState([]);
+  const [seenDrugsLocal, setSeenDrugsLocal] = useState([]);
+  const [drugNotes, setDrugNotes] = useState({});
 
   // Swipe state
   const [swipeSettings, setSwipeSettings] = useState({
     noRepeat: false,
     randomOrder: true,
-    repeatDontKnow: true
+    repeatDontKnow: true,
   });
   const [swipeDeck, setSwipeDeck] = useState([]);
   const [swipeIndex, setSwipeIndex] = useState(0);
   const [swipeFlipped, setSwipeFlipped] = useState(false);
-  const [seenDrugsLocal, setSeenDrugsLocal] = useState([]);
 
-  // Image Preview state
-  const [previewImage, setPreviewImage] = useState(null);
+  const searchInputRef = useRef(null);
 
   useEffect(() => {
     fetch('https://raw.githubusercontent.com/3ekodomo/dgdrugs/refs/heads/main/drugsinfo.json')
-      .then(res => res.json())
-      .then(data => {
-        const arr = Array.isArray(data) ? data : (data.drugs || []);
+      .then((res) => res.json())
+      .then((data) => {
+        const arr = Array.isArray(data) ? data : data.drugs || [];
         setDrugsData(arr);
         if (arr.length > 0) {
-          setFlashcardIndex(Math.floor(Math.random() * arr.length));
+          const sortedFirst = [...arr].sort((a, b) =>
+            (a.name || '').localeCompare(b.name || '')
+          )[0];
+          setSelectedDrug(sortedFirst);
         }
         setLoading(false);
       })
-      .catch(err => {
-        console.error("Failed to fetch drugs data:", err);
+      .catch((err) => {
+        console.error('Failed to fetch drugs data:', err);
         setLoading(false);
       });
 
     const savedTheme = localStorage.getItem('ayurveda-theme');
     if (savedTheme) {
       setTheme(savedTheme);
-    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    } else if (
+      window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
       setTheme('dark');
     }
-    const savedBookmarks = localStorage.getItem('ayurveda-bookmarks');
-    if (savedBookmarks) {
-      try { setBookmarkedIds(JSON.parse(savedBookmarks)); } catch (e) { }
-    }
-    const savedSeenDrugs = localStorage.getItem('ayurveda-seen-drugs');
-    if (savedSeenDrugs) {
-      try { setSeenDrugsLocal(JSON.parse(savedSeenDrugs)); } catch (e) { }
-    }
-    const savedSwipeSettings = localStorage.getItem('ayurveda-swipe-settings');
-    if (savedSwipeSettings) {
-      try { setSwipeSettings(JSON.parse(savedSwipeSettings)); } catch (e) { }
-    }
+
+    const loadJson = (key, setter) => {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        try {
+          setter(JSON.parse(raw));
+        } catch (e) {}
+      }
+    };
+    loadJson('ayurveda-bookmarks', setBookmarkedIds);
+    loadJson('ayurveda-seen-drugs', setSeenDrugsLocal);
+    loadJson('ayurveda-swipe-settings', setSwipeSettings);
+    loadJson('ayurveda-drug-notes', setDrugNotes);
   }, []);
 
   useEffect(() => {
@@ -81,79 +136,82 @@ export default function App() {
     localStorage.setItem('ayurveda-theme', theme);
   }, [theme]);
 
-  // Helper Functions
-  const toggleTheme = () => setTheme(prev => {
-    if (prev === 'light') return 'dark';
-    if (prev === 'dark') return 'black';
-    return 'light';
-  });
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (previewImage) setPreviewImage(null);
+        else if (compareModalOpen) setCompareModalOpen(false);
+        else if (statsModalOpen) setStatsModalOpen(false);
+        else if (mobileDetailOpen) setMobileDetailOpen(false);
+        return;
+      }
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
+        return;
+      }
+      if (e.key === '/' && activeTab === 'list') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, previewImage, compareModalOpen, statsModalOpen, mobileDetailOpen]);
+
+  const toggleTheme = () =>
+    setTheme((prev) => {
+      if (prev === 'light') return 'dark';
+      if (prev === 'dark') return 'black';
+      return 'light';
+    });
 
   const toggleBookmark = (drugName, e) => {
-    if(e) e.stopPropagation();
-    setBookmarkedIds(prev => {
-      const newBookmarks = prev.includes(drugName) 
-        ? prev.filter(name => name !== drugName)
+    if (e) e.stopPropagation();
+    setBookmarkedIds((prev) => {
+      const updated = prev.includes(drugName)
+        ? prev.filter((name) => name !== drugName)
         : [...prev, drugName];
-      localStorage.setItem('ayurveda-bookmarks', JSON.stringify(newBookmarks));
-      return newBookmarks;
+      localStorage.setItem('ayurveda-bookmarks', JSON.stringify(updated));
+      return updated;
     });
   };
 
-  const getImageUrl = (imagePath) => {
-    if (!imagePath) return null;
-    if (imagePath.startsWith('http')) return imagePath;
-    return `https://raw.githubusercontent.com/3ekodomo/dgdru/refs/heads/main/${imagePath}`;
+  const toggleKnown = (drugName) => {
+    setSeenDrugsLocal((prev) => {
+      const updated = prev.includes(drugName)
+        ? prev.filter((n) => n !== drugName)
+        : [...prev, drugName];
+      localStorage.setItem('ayurveda-seen-drugs', JSON.stringify(updated));
+      return updated;
+    });
   };
 
-  const getWikimediaUrl = (botanical) => {
-    if (!botanical) return '#';
-    const primaryName = botanical.split('/')[0].trim();
-    const query = encodeURIComponent(primaryName).replace(/%20/g, '+');
-    return `https://commons.wikimedia.org/w/index.php?search=${query}&title=Special%3AMediaSearch&type=image`;
+  const handleSaveNote = (drugName, text) => {
+    setDrugNotes((prev) => {
+      const updated = { ...prev };
+      if (text) updated[drugName] = text;
+      else delete updated[drugName];
+      localStorage.setItem('ayurveda-drug-notes', JSON.stringify(updated));
+      return updated;
+    });
   };
 
-  const getFOIUrl = (botanical) => {
-    if (!botanical) return '#';
-    const primaryName = botanical.split('/')[0].trim();
-    const query = encodeURIComponent(primaryName).replace(/%20/g, '+');
-    return `https://www.flowersofindia.net/risearch/search.php?query=${query}&stpos=0&stype=AND`;
-  };
-
-  const getPlantnetUrl = (botanical) => {
-    if (!botanical) return '#';
-    const primaryName = botanical.split('/')[0].trim();
-    const query = encodeURIComponent(primaryName);
-    // Uses the Plantnet global search query parameter fallback while respecting provided path
-    return `https://identify.plantnet.org/k-world-flora/species?search=${query}&sortBy=name&sortOrder=asc`;
-  };
-
-  const speakText = (text, e) => {
-    if (e) e.stopPropagation();
-    if (!('speechSynthesis' in window)) {
-      alert("Text-to-Speech is not supported in this browser.");
-      return;
-    }
-    window.speechSynthesis.cancel(); 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'hi-IN';
-    utterance.rate = 0.85; 
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const generateSpokenText = (drug) => {
-    if (!drug) return "";
-    let text = `${drug.name || ''}. `;
-    if (drug.botanical) text += `Botanical name: ${drug.botanical}. `;
-    if (drug.family) text += `Family: ${drug.family}. `;
-    if (drug.indications) text += `Indications: ${drug.indications}. `;
-    if (drug.info) text += `${drug.info}`;
-    return text;
+  const toggleCompare = (drug) => {
+    setCompareDrugs((prev) => {
+      if (prev.some((d) => d.name === drug.name)) {
+        return prev.filter((d) => d.name !== drug.name);
+      }
+      if (prev.length >= 2) {
+        return [prev[1], drug];
+      }
+      return [...prev, drug];
+    });
   };
 
   const startSwipeSession = () => {
     let deck = [...drugsData];
     if (swipeSettings.noRepeat) {
-      deck = deck.filter(d => !seenDrugsLocal.includes(d.name));
+      deck = deck.filter((d) => !seenDrugsLocal.includes(d.name));
     }
     if (swipeSettings.randomOrder) {
       deck = deck.sort(() => Math.random() - 0.5);
@@ -169,775 +227,829 @@ export default function App() {
     }
   }, [drugsData, swipeSettings.noRepeat, swipeSettings.randomOrder]);
 
-  const processedDrugs = useMemo(() => {
-    let filtered = drugsData.filter(d => {
-      const nameMatch = d.name?.toLowerCase().includes(searchQuery.toLowerCase());
-      const familyMatch = d.family?.toLowerCase().includes(searchQuery.toLowerCase());
-      const botMatch = d.botanical?.toLowerCase().includes(searchQuery.toLowerCase());
-      return nameMatch || familyMatch || botMatch;
-    });
-
-    if (sortMode === 'name') {
-      filtered.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    } else if (sortMode === 'family') {
-      filtered.sort((a, b) => (a.family || "").localeCompare(b.family || "") || (a.name || "").localeCompare(b.name || ""));
-    } else if (sortMode === 'bookmarks') {
-      filtered = filtered.filter(d => bookmarkedIds.includes(d.name));
-    }
-    return filtered;
-  }, [drugsData, searchQuery, sortMode, bookmarkedIds]);
-
-  const handleNextCard = (e) => {
-    if(e) e.stopPropagation();
-    setIsFlipped(false);
-    setTimeout(() => {
-      setFlashcardIndex(Math.floor(Math.random() * drugsData.length));
-    }, 150);
-  };
-
   const handleSwipe = (isKnow, e) => {
     if (e) e.stopPropagation();
-
     const currentDrug = swipeDeck[swipeIndex];
     if (!currentDrug) return;
 
     if (isKnow) {
-      setSeenDrugsLocal(prev => {
+      setSeenDrugsLocal((prev) => {
         const updated = [...new Set([...prev, currentDrug.name])];
         localStorage.setItem('ayurveda-seen-drugs', JSON.stringify(updated));
         return updated;
       });
     } else if (swipeSettings.repeatDontKnow) {
-      setSwipeDeck(prev => [...prev, currentDrug]);
+      setSwipeDeck((prev) => [...prev, currentDrug]);
     }
 
     setSwipeFlipped(false);
     setTimeout(() => {
-      setSwipeIndex(prev => prev + 1);
-    }, 150);
+      setSwipeIndex((prev) => prev + 1);
+    }, 140);
   };
 
-  const currentFlashcard = drugsData[flashcardIndex];
+  const familiesList = useMemo(() => {
+    const set = new Set(drugsData.map((d) => d.family).filter(Boolean));
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [drugsData]);
+
+  const activeFilterCount = useMemo(() => {
+    return [
+      filters.rasa,
+      filters.veerya,
+      filters.vipaka,
+      filters.family,
+      filters.bookmarksOnly,
+    ].filter(Boolean).length;
+  }, [filters]);
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setFilters({ rasa: '', veerya: '', vipaka: '', family: '', bookmarksOnly: false });
+  };
+
+  const processedDrugs = useMemo(() => {
+    const filtered = drugsData.filter((d) =>
+      matchesSearchAndFilters(d, searchQuery, filters, bookmarkedIds)
+    );
+    if (sortMode === 'name') {
+      filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    } else if (sortMode === 'family') {
+      filtered.sort(
+        (a, b) =>
+          (a.family || '').localeCompare(b.family || '') ||
+          (a.name || '').localeCompare(b.name || '')
+      );
+    }
+    return filtered;
+  }, [drugsData, searchQuery, filters, sortMode, bookmarkedIds]);
+
+  const handleSelectDrug = (drug) => {
+    setSelectedDrug(drug);
+    if (window.innerWidth < 1024) {
+      setMobileDetailOpen(true);
+    }
+    if (ttsEnabled) {
+      speakText(generateSpokenText(drug));
+    }
+  };
+
+  const resetAllProgress = () => {
+    setSeenDrugsLocal([]);
+    localStorage.removeItem('ayurveda-seen-drugs');
+    localStorage.removeItem('ayurveda-best-streak');
+    setStatsModalOpen(false);
+  };
+
+  const navItems = [
+    { id: 'list', label: 'Browse', icon: List },
+    { id: 'flashcards', label: 'Flashcards', icon: BookOpen },
+    { id: 'swipe', label: 'Swipe', icon: Layers },
+    { id: 'quiz', label: 'Quiz', icon: HelpCircle },
+  ];
+
+  const surfaceClass =
+    theme === 'black'
+      ? 'bg-black text-slate-100'
+      : theme === 'dark'
+      ? 'bg-slate-900 text-slate-100'
+      : 'bg-slate-50 text-slate-800';
+
+  const cardBgClass =
+    theme === 'black'
+      ? 'bg-zinc-950 border-zinc-800'
+      : theme === 'dark'
+      ? 'bg-slate-800/90 border-slate-700'
+      : 'bg-white border-slate-200';
 
   return (
-    <div className={`min-h-screen transition-colors duration-300 ${theme === 'black' ? 'bg-black text-slate-100' : theme === 'dark' ? 'bg-slate-900 text-slate-100' : 'bg-slate-50 text-slate-800'}`}>
-      
-      {/* Header */}
-      <header className={`sticky top-0 z-10 backdrop-blur-md shadow-sm border-b ${theme === 'black' ? 'bg-black/80 border-zinc-800' : theme === 'dark' ? 'bg-slate-900/80 border-slate-700' : 'bg-white/80 border-slate-200'}`}>
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-             <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-white font-bold font-serif">
-                A
-             </div>
-             <h1 className="text-xl font-bold tracking-tight">AyurBotanica</h1>
+    <div className={`min-h-screen flex flex-col transition-colors duration-300 font-sans ${surfaceClass}`}>
+      {/* Sticky Top Header */}
+      <header
+        className={`sticky top-0 z-30 backdrop-blur-md border-b ${
+          theme === 'black'
+            ? 'bg-black/85 border-zinc-800'
+            : theme === 'dark'
+            ? 'bg-slate-900/85 border-slate-800'
+            : 'bg-white/85 border-slate-200'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-bold font-serif shadow-sm shadow-emerald-600/30">
+              अ
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight leading-none">
+                AyurBotanica
+              </h1>
+              <span className="text-[11px] text-slate-400 hidden sm:inline">
+                Dravyaguna Reference
+              </span>
+            </div>
           </div>
-          
-          <div className="flex items-center gap-2 sm:gap-4">
-            <button 
+
+          {/* Desktop Navigation Tabs */}
+          <nav className="hidden md:flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all ${
+                    active
+                      ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Icon size={17} />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
+            {drugsData.length > 0 && (
+              <button
+                onClick={() => setStatsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50 transition-colors"
+                title="Study Progress"
+              >
+                <Sparkles size={14} />
+                <span>
+                  {seenDrugsLocal.length}/{drugsData.length}
+                </span>
+              </button>
+            )}
+
+            <button
               onClick={() => setTtsEnabled(!ttsEnabled)}
-              className={`p-2 rounded-full transition-colors ${ttsEnabled ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-              title={ttsEnabled ? "Disable Auto-TTS" : "Enable Auto-TTS on Tap"}
+              className={`p-2 rounded-xl transition-colors ${
+                ttsEnabled
+                  ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400'
+                  : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500'
+              }`}
+              title={ttsEnabled ? 'Disable Auto-TTS' : 'Enable Auto-TTS on Tap'}
             >
               {ttsEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />}
             </button>
-            <button 
+
+            <button
               onClick={toggleTheme}
-              className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={`Switch to ${theme === 'light' ? 'Dark' : theme === 'dark' ? 'AMOLED' : 'Light'} Mode`}
+              className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 transition-colors"
+              title={`Theme: ${theme} (click to switch)`}
             >
-              {theme === 'light' ? <Moon size={20} /> : theme === 'dark' ? <Moon size={20} fill="currentColor" /> : <Sun size={20} />}
+              {theme === 'light' ? (
+                <Moon size={20} />
+              ) : theme === 'dark' ? (
+                <Moon size={20} fill="currentColor" />
+              ) : (
+                <Sun size={20} />
+              )}
             </button>
           </div>
         </div>
-
-        {/* Tab Navigation */}
-        <div className="max-w-4xl mx-auto px-4 flex gap-6 border-t border-transparent">
-            <button 
-              onClick={() => setActiveTab('list')}
-              className={`py-3 flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'list' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-            >
-              <List size={18} /> Drug List
-            </button>
-            <button 
-              onClick={() => setActiveTab('flashcards')}
-              className={`py-3 flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'flashcards' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-            >
-              <BookOpen size={18} /> Flashcards
-            </button>
-            <button
-              onClick={() => setActiveTab('swipe')}
-              className={`py-3 flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'swipe' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-            >
-              <Layers size={18} /> Swipe Cards
-            </button>
-        </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 py-6">
-        
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 pb-24 md:pb-10">
         {loading && (
-           <div className="flex justify-center items-center py-20 text-emerald-600">
-             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-             <span className="ml-3 font-medium">Loading Data...</span>
-           </div>
+          <div className="flex flex-col justify-center items-center py-24 text-emerald-600 gap-3">
+            <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-emerald-600"></div>
+            <span className="font-medium text-sm">Loading Dravyaguna Materia Medica...</span>
+          </div>
         )}
 
-        {/* TAB 1: DRUG LIST */}
+        {/* TAB 1: BROWSE (Master-Detail on Desktop, Grid/List + Sheet on Mobile) */}
         {!loading && activeTab === 'list' && (
-          <div className="space-y-6">
-            
-            {/* Controls */}
-            <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-              <div className="relative w-full sm:max-w-md">
-                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input 
-                  type="text" 
-                  placeholder="Search by name, botanical, or family..."
+          <div className="space-y-5">
+            {/* Search & Toolbar */}
+            <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+              <div className="relative flex-1 max-w-xl">
+                <Search
+                  size={18}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  placeholder="Search name, botanical, rasa, karma, indications... (/)"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2 rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow ${theme === 'black' ? 'bg-zinc-900 border-zinc-800 text-white placeholder-zinc-500' : theme === 'dark' ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-400' : 'bg-white border-slate-300 text-slate-900'}`}
+                  className={`w-full pl-10 pr-10 py-2.5 rounded-2xl border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow ${
+                    theme === 'black'
+                      ? 'bg-zinc-950 border-zinc-800 text-white placeholder-zinc-500'
+                      : theme === 'dark'
+                      ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-400'
+                      : 'bg-white border-slate-200 text-slate-900'
+                  }`}
                 />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               </div>
 
-              <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-xl self-start sm:self-auto overflow-x-auto w-full sm:w-auto custom-scrollbar pb-1 sm:pb-0">
-                <button 
-                  onClick={() => setSortMode('name')}
-                  className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${sortMode === 'name' ? 'bg-white dark:bg-slate-700 shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Filter Toggle */}
+                <button
+                  onClick={() => setShowFilters(!showFilters)}
+                  className={`px-3.5 py-2 rounded-xl border text-sm font-medium inline-flex items-center gap-2 transition-colors ${
+                    showFilters || activeFilterCount > 0
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300'
+                      : `${cardBgClass} hover:bg-slate-100 dark:hover:bg-slate-800`
+                  }`}
                 >
-                  By Name
+                  <SlidersHorizontal size={16} />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-emerald-600 text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
                 </button>
-                <button 
-                  onClick={() => setSortMode('family')}
-                  className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${sortMode === 'family' ? 'bg-white dark:bg-slate-700 shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
+
+                {/* Bookmarks Quick Filter */}
+                <button
+                  onClick={() =>
+                    setFilters((f) => ({ ...f, bookmarksOnly: !f.bookmarksOnly }))
+                  }
+                  className={`px-3.5 py-2 rounded-xl border text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    filters.bookmarksOnly
+                      ? 'bg-rose-50 border-rose-300 text-rose-600 dark:bg-rose-900/30 dark:border-rose-800 dark:text-rose-300'
+                      : `${cardBgClass} hover:bg-slate-100 dark:hover:bg-slate-800`
+                  }`}
                 >
-                  By Family
+                  <Bookmark size={15} fill={filters.bookmarksOnly ? 'currentColor' : 'none'} />
+                  <span>Saved ({bookmarkedIds.length})</span>
                 </button>
-                <button 
-                  onClick={() => setSortMode('bookmarks')}
-                  className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1 whitespace-nowrap ${sortMode === 'bookmarks' ? 'bg-white dark:bg-slate-700 shadow-sm text-rose-500' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
+
+                {/* Sort Select */}
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value)}
+                  className={`px-3 py-2 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 ${cardBgClass}`}
                 >
-                  <Bookmark size={14} /> Saved
-                </button>
+                  <option value="name">Sort: Name</option>
+                  <option value="family">Sort: Family</option>
+                </select>
+
+                {/* Grid / List Toggle */}
+                <div className="flex bg-slate-200/60 dark:bg-slate-800 p-1 rounded-xl">
+                  <button
+                    onClick={() => setViewMode('grid')}
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      viewMode === 'grid'
+                        ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-500'
+                    }`}
+                    title="Grid View"
+                  >
+                    <LayoutGrid size={17} />
+                  </button>
+                  <button
+                    onClick={() => setViewMode('list')}
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      viewMode === 'list'
+                        ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-500'
+                    }`}
+                    title="List View"
+                  >
+                    <List size={17} />
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* List */}
-            {processedDrugs.length === 0 ? (
-               <div className="text-center py-12 text-slate-500">
-                  No drugs found matching your criteria.
-               </div>
-            ) : (
-              <div className="space-y-3">
-                {processedDrugs.map((drug, index) => {
-                  const isBookmarked = bookmarkedIds.includes(drug.name);
-                  const isExpanded = expandedId === drug.name;
-                  const imageUrl = getImageUrl(drug.image);
+            {/* Expandable Filter Panel */}
+            {showFilters && (
+              <div className={`p-4 rounded-2xl border space-y-4 animation-fadeIn ${cardBgClass}`}>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Rasa */}
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                      Rasa (रस)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RASA_OPTIONS.map((r) => (
+                        <button
+                          key={r.value}
+                          onClick={() =>
+                            setFilters((f) => ({
+                              ...f,
+                              rasa: f.rasa === r.value ? '' : r.value,
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                            filters.rasa === r.value
+                              ? 'bg-emerald-600 border-emerald-600 text-white'
+                              : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-                  return (
-                    <div 
-                      key={index} 
-                      className={`relative rounded-2xl border transition-all duration-300 overflow-hidden ${theme === 'black' ? 'bg-black border-zinc-800' : theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'}`}
+                  {/* Veerya & Vipaka */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                        Veerya (वीर्य)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {VEERYA_OPTIONS.map((v) => (
+                          <button
+                            key={v.value}
+                            onClick={() =>
+                              setFilters((f) => ({
+                                ...f,
+                                veerya: f.veerya === v.value ? '' : v.value,
+                              }))
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                              filters.veerya === v.value
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {v.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                        Vipaka (विपाक)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {VIPAKA_OPTIONS.map((v) => (
+                          <button
+                            key={v.value}
+                            onClick={() =>
+                              setFilters((f) => ({
+                                ...f,
+                                vipaka: f.vipaka === v.value ? '' : v.value,
+                              }))
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                              filters.vipaka === v.value
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {v.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Family Dropdown */}
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                      Botanical Family
+                    </label>
+                    <select
+                      value={filters.family}
+                      onChange={(e) =>
+                        setFilters((f) => ({ ...f, family: e.target.value }))
+                      }
+                      className={`w-full px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 ${cardBgClass}`}
                     >
-                      {/* Accordion Header */}
-                      <div 
-                        className={`p-4 cursor-pointer flex justify-between items-center transition-colors ${isExpanded && theme === 'black' ? 'bg-zinc-900/50' : isExpanded && theme === 'dark' ? 'bg-slate-700/30' : isExpanded ? 'bg-emerald-50' : ''}`}
-                        onClick={() => {
-                           setExpandedId(isExpanded ? null : drug.name);
-                           if (!isExpanded && ttsEnabled) speakText(generateSpokenText(drug));
-                        }}
+                      <option value="">All Families ({familiesList.length})</option>
+                      {familiesList.map((fam) => (
+                        <option key={fam} value={fam}>
+                          {fam}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {(activeFilterCount > 0 || searchQuery) && (
+                  <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      onClick={clearAllFilters}
+                      className="text-xs font-semibold text-rose-500 hover:underline"
+                    >
+                      Clear all filters
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Result Count */}
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                Showing <strong className="text-slate-700 dark:text-slate-200">{processedDrugs.length}</strong> of {drugsData.length} drugs
+              </span>
+              {compareDrugs.length > 0 && (
+                <button
+                  onClick={() => setCompareModalOpen(true)}
+                  className="text-amber-600 dark:text-amber-400 font-semibold hover:underline inline-flex items-center gap-1"
+                >
+                  <GitCompare size={14} /> Compare ({compareDrugs.length}/2)
+                </button>
+              )}
+            </div>
+
+            {/* Master-Detail Layout */}
+            {processedDrugs.length === 0 ? (
+              <div className="text-center py-16 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 space-y-3">
+                <p className="text-slate-500">No drugs match your search or filters.</p>
+                <button
+                  onClick={clearAllFilters}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left: Drug Cards / List */}
+                <div
+                  className={`lg:col-span-7 ${
+                    viewMode === 'grid'
+                      ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                      : 'space-y-2.5'
+                  }`}
+                >
+                  {processedDrugs.map((drug) => {
+                    const isBookmarked = bookmarkedIds.includes(drug.name);
+                    const isKnown = seenDrugsLocal.includes(drug.name);
+                    const isSelected = selectedDrug?.name === drug.name;
+                    const hasNote = Boolean(drugNotes[drug.name]);
+                    const imageUrl = getImageUrl(drug.image);
+
+                    return (
+                      <div
+                        key={drug.name}
+                        onClick={() => handleSelectDrug(drug)}
+                        className={`rounded-2xl border p-3.5 cursor-pointer transition-all flex items-center gap-3.5 ${
+                          isSelected
+                            ? 'border-emerald-500 ring-2 ring-emerald-500/20 ' + cardBgClass
+                            : cardBgClass + ' hover:border-emerald-300 dark:hover:border-emerald-700'
+                        }`}
                       >
-                        <div className="flex-1 pr-4">
-                          <h2 className="text-xl font-bold flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                            {drug.name}
-                          </h2>
-                          <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            <span className="text-sm italic text-slate-500 dark:text-slate-400">{drug.botanical}</span>
+                        {/* Thumbnail */}
+                        {imageUrl ? (
+                          <img
+                            src={imageUrl}
+                            alt={drug.name}
+                            loading="lazy"
+                            className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 font-serif font-bold text-lg shrink-0">
+                            {drug.name?.[0]}
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <h2 className="font-bold text-base sm:text-lg truncate">
+                              {drug.name}
+                            </h2>
+                            {isKnown && (
+                              <CheckCircle2
+                                size={15}
+                                className="text-emerald-500 shrink-0"
+                                title="Mastered"
+                              />
+                            )}
+                            {hasNote && (
+                              <StickyNote
+                                size={14}
+                                className="text-amber-500 shrink-0"
+                                title="Has personal note"
+                              />
+                            )}
+                          </div>
+                          <p className="text-xs sm:text-sm italic text-slate-500 dark:text-slate-400 truncate">
+                            {drug.botanical}
+                          </p>
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                             {drug.family && (
-                               <span className="text-xs bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300">
-                                 {drug.family}
-                               </span>
+                              <span className="text-[11px] bg-slate-100 dark:bg-slate-700/60 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300 truncate max-w-[140px]">
+                                {drug.family}
+                              </span>
+                            )}
+                            {drug.veerya && (
+                              <span className="text-[11px] font-serif bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">
+                                {drug.veerya}
+                              </span>
                             )}
                           </div>
                         </div>
-                        
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button 
-                            onClick={(e) => speakText(generateSpokenText(drug), e)}
-                            className="p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-500 transition-colors hidden sm:block"
-                            title="Listen"
-                          >
-                            <Volume2 size={18} />
-                          </button>
-                          <button 
-                            onClick={(e) => toggleBookmark(drug.name, e)}
-                            className={`p-2 rounded-full transition-colors ${isBookmarked ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
-                          >
-                            {isBookmarked ? <BookmarkCheck size={20} fill="currentColor" /> : <Bookmark size={20} />}
-                          </button>
-                          <div className="text-slate-400 p-1">
-                             {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-                          </div>
-                        </div>
+
+                        <button
+                          onClick={(e) => toggleBookmark(drug.name, e)}
+                          className={`p-2 rounded-xl shrink-0 transition-colors ${
+                            isBookmarked
+                              ? 'text-rose-500 bg-rose-50 dark:bg-rose-900/20'
+                              : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                          aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark'}
+                        >
+                          {isBookmarked ? (
+                            <BookmarkCheck size={18} fill="currentColor" />
+                          ) : (
+                            <Bookmark size={18} />
+                          )}
+                        </button>
                       </div>
+                    );
+                  })}
+                </div>
 
-                      {/* Accordion Body */}
-                      {isExpanded && (
-                        <div className="p-4 border-t border-slate-100 dark:border-slate-700/50 animation-slideDown bg-slate-50/50 dark:bg-slate-900/20">
-                          
-                          <div className="flex flex-col md:flex-row gap-6">
-                            {/* Image Section */}
-                            <div className="w-full md:w-1/3 shrink-0 flex flex-col items-center">
-                              <div className={`aspect-square w-full rounded-xl overflow-hidden flex items-center justify-center border-2 border-dashed relative group ${theme === 'black' ? 'border-zinc-800 bg-black' : theme === 'dark' ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-white'}`}>
-                                {imageUrl ? (
-                                  <>
-                                    <img 
-                                      src={imageUrl} 
-                                      alt={drug.name} 
-                                      className="w-full h-full object-cover cursor-pointer hover:scale-105 transition-transform duration-300"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setPreviewImage(imageUrl);
-                                      }}
-                                      onError={(e) => {
-                                        e.target.style.display = 'none';
-                                        e.target.nextSibling.style.display = 'flex';
-                                      }}
-                                    />
-                                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                                      <Search className="text-white drop-shadow-md" size={32} />
-                                    </div>
-                                  </>
-                                ) : null}
-                                <div className={`flex-col items-center justify-center text-slate-400 p-4 text-center ${imageUrl ? 'hidden' : 'flex'}`}>
-                                  <ImageIcon size={32} className="mb-2 opacity-50" />
-                                  <span className="text-xs">No image available</span>
-                                </div>
-                              </div>
-
-                              {/* Search Links */}
-                              {drug.botanical && (
-                                <div className="mt-3 flex items-center justify-center gap-3 w-full flex-wrap">
-                                  <a 
-                                    href={getWikimediaUrl(drug.botanical)} 
-                                    target="_blank" 
-                                    rel="noopener noreferrer"
-                                    className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    [Wikimedia] 
-                                  </a>
-                                  <a 
-                                    href={getFOIUrl(drug.botanical)} 
-                                    target="_blank" 
-                                    rel="noopener noreferrer"
-                                    className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    [FOI] 
-                                  </a>
-                                  <a 
-                                    href={getPlantnetUrl(drug.botanical)} 
-                                    target="_blank" 
-                                    rel="noopener noreferrer"
-                                    className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    [Plantnet] 
-                                  </a>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Details Section */}
-                            <div className="w-full md:w-2/3 space-y-4 text-sm sm:text-base">
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <div className="bg-white dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center shadow-sm">
-                                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block uppercase mb-1">Rasa (रस)</span>
-                                  <span className="font-serif">{drug.rasa || '-'}</span>
-                                </div>
-                                <div className="bg-white dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center shadow-sm">
-                                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block uppercase mb-1">Guna (गुण)</span>
-                                  <span className="font-serif">{drug.guna || '-'}</span>
-                                </div>
-                                <div className="bg-white dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center shadow-sm">
-                                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block uppercase mb-1">Veerya (वीर्य)</span>
-                                  <span className="font-serif">{drug.veerya || '-'}</span>
-                                </div>
-                                <div className="bg-white dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-center shadow-sm">
-                                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block uppercase mb-1">Vipaka (विपाक)</span>
-                                  <span className="font-serif">{drug.vipaka || '-'}</span>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                {drug.parts && (
-                                  <div>
-                                    <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1 flex items-center gap-1">Parts Used (प्रयोज्याङ्ग)</h4>
-                                    <p className="font-serif">{drug.parts}</p>
-                                  </div>
-                                )}
-                                {drug.dosha && (
-                                  <div>
-                                    <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1 flex items-center gap-1">Dosha Karma (दोष)</h4>
-                                    <p className="font-serif text-amber-600 dark:text-amber-400">{drug.dosha}</p>
-                                  </div>
-                                )}
-                              </div>
-
-                              {drug.agrya && (
-                                <div>
-                                  <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1 flex items-center gap-1">Agrya (अग्र्य)</h4>
-                                  <p className="font-serif text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 inline-block px-2 py-0.5 rounded">{drug.agrya}</p>
-                                </div>
-                              )}
-
-                              {drug.karma && (
-                                <div>
-                                  <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Karma (कर्म)</h4>
-                                  <p className="font-serif leading-relaxed text-slate-700 dark:text-slate-300">{drug.karma}</p>
-                                </div>
-                              )}
-
-                              {drug.indications && (
-                                <div>
-                                  <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Indications (रोगघ्नता)</h4>
-                                  <p className="font-serif leading-relaxed text-slate-700 dark:text-slate-300">{drug.indications}</p>
-                                </div>
-                              )}
-                              
-                              {drug.info && (
-                                <div className="mt-4 bg-slate-100 dark:bg-slate-800 p-3 rounded-lg border-l-4 border-emerald-500 flex items-start gap-3">
-                                  <Info size={20} className="text-emerald-500 shrink-0 mt-0.5" />
-                                  <p className="text-sm text-slate-600 dark:text-slate-300 italic">{drug.info}</p>
-                                </div>
-                              )}
-
-                              {/* Mobile TTS Button */}
-                              <div className="pt-2 sm:hidden">
-                                <button 
-                                  onClick={(e) => speakText(generateSpokenText(drug), e)}
-                                  className="w-full py-2 flex justify-center items-center gap-2 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 rounded-lg font-medium shadow-sm"
-                                >
-                                  <Volume2 size={18} /> Listen to Details
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                {/* Right: Sticky Desktop Inspector Panel */}
+                <div
+                  className={`hidden lg:block lg:col-span-5 sticky top-20 rounded-3xl border p-6 shadow-sm max-h-[calc(100vh-6.5rem)] overflow-y-auto custom-scrollbar ${cardBgClass}`}
+                >
+                  {selectedDrug ? (
+                    <div className="space-y-4">
+                      <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+                        <h2 className="text-2xl font-extrabold">{selectedDrug.name}</h2>
+                        <p className="text-sm italic text-slate-500 dark:text-slate-400">
+                          {selectedDrug.botanical}
+                          {selectedDrug.family ? ` · ${selectedDrug.family}` : ''}
+                        </p>
+                      </div>
+                      <DrugDetailContent
+                        drug={selectedDrug}
+                        theme={theme}
+                        isBookmarked={bookmarkedIds.includes(selectedDrug.name)}
+                        onToggleBookmark={toggleBookmark}
+                        isKnown={seenDrugsLocal.includes(selectedDrug.name)}
+                        onToggleKnown={toggleKnown}
+                        isCompared={compareDrugs.some((d) => d.name === selectedDrug.name)}
+                        onToggleCompare={toggleCompare}
+                        note={drugNotes[selectedDrug.name] || ''}
+                        onSaveNote={handleSaveNote}
+                        onPreviewImage={setPreviewImage}
+                        compact
+                      />
                     </div>
-                  );
-                })}
+                  ) : (
+                    <div className="text-center py-16 text-slate-400">
+                      Select any drug to view full Dravyaguna details.
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
         )}
 
         {/* TAB 2: FLASHCARDS */}
-        {!loading && activeTab === 'flashcards' && currentFlashcard && (
-          <div className="max-w-lg mx-auto w-full pt-8 pb-12 flex flex-col items-center">
-            
-            <p className="text-center text-slate-500 dark:text-slate-400 mb-6">
-              Tap the card to reveal details. Tap again for the next card.
-            </p>
-
-            {/* Flashcard Container */}
-            <div 
-              className={`w-full min-h-[460px] rounded-3xl p-8 cursor-pointer border-2 transition-all duration-500 flex flex-col justify-center relative shadow-xl hover:shadow-2xl ${
-                isFlipped 
-                  ? theme === 'black' ? 'bg-black border-emerald-500/50' : theme === 'dark' ? 'bg-slate-800 border-emerald-500/50' : 'bg-white border-emerald-400' 
-                  : theme === 'black' ? 'bg-gradient-to-br from-emerald-950/40 to-black border-zinc-800' : theme === 'dark' ? 'bg-gradient-to-br from-emerald-900/40 to-slate-800 border-slate-700' : 'bg-gradient-to-br from-emerald-50 to-white border-slate-200'
-              }`}
-              onClick={(e) => {
-                if (!isFlipped) {
-                  setIsFlipped(true);
-                  if (ttsEnabled) {
-                    speakText(generateSpokenText(currentFlashcard));
-                  }
-                } else {
-                  handleNextCard(e);
-                }
-              }}
-            >
-              {!isFlipped ? (
-                <div className="text-center space-y-4">
-                  <div className="w-20 h-20 mx-auto bg-emerald-100 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-4 border-4 border-white dark:border-slate-800 shadow-md">
-                     <BookOpen className="text-emerald-500" size={36} />
-                  </div>
-                  <h2 className="text-4xl font-bold text-slate-800 dark:text-white">{currentFlashcard?.name}</h2>
-                  <p className="text-sm text-slate-400 font-medium uppercase tracking-widest mt-12 animate-pulse">Tap to reveal</p>
-                </div>
-              ) : (
-                <div className="h-full flex flex-col animation-fadeIn">
-                   <div className="border-b pb-4 mb-4 border-slate-100 dark:border-slate-700">
-                     <div className="flex justify-between items-start">
-                        <div>
-                          <h2 className="text-2xl font-bold flex items-center gap-2">
-                            {currentFlashcard?.name}
-                          </h2>
-                          <p className="text-slate-500 dark:text-slate-400 italic">{currentFlashcard?.botanical}</p>
-                        </div>
-                        <button 
-                          onClick={(e) => speakText(generateSpokenText(currentFlashcard), e)}
-                          className="p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-500"
-                        >
-                          <Volume2 size={20} />
-                        </button>
-                     </div>
-                   </div>
-
-                   <div className="space-y-4 flex-grow overflow-y-auto pr-2 custom-scrollbar text-sm sm:text-base">
-                      {currentFlashcard?.image && (
-                        <div className="w-full h-40 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 mb-2 bg-white dark:bg-slate-900 relative group">
-                          <img 
-                            src={getImageUrl(currentFlashcard.image)} 
-                            alt={currentFlashcard.name} 
-                            className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" 
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPreviewImage(getImageUrl(currentFlashcard.image));
-                            }}
-                          />
-                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            <Search className="text-white drop-shadow-md" size={32} />
-                          </div>
-                        </div>
-                      )}
-                      
-                      {currentFlashcard?.botanical && (
-                         <div className="mb-4 flex items-center justify-center gap-3 w-full flex-wrap">
-                           <a 
-                             href={getWikimediaUrl(currentFlashcard.botanical)} 
-                             target="_blank" 
-                             rel="noopener noreferrer"
-                             className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline"
-                             onClick={(e) => e.stopPropagation()}
-                           >
-                             [Wikimedia] 
-                           </a>
-                           <a 
-                             href={getFOIUrl(currentFlashcard.botanical)} 
-                             target="_blank" 
-                             rel="noopener noreferrer"
-                             className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline"
-                             onClick={(e) => e.stopPropagation()}
-                           >
-                             [FOI] 
-                           </a>
-                           <a 
-                             href={getPlantnetUrl(currentFlashcard.botanical)} 
-                             target="_blank" 
-                             rel="noopener noreferrer"
-                             className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline"
-                             onClick={(e) => e.stopPropagation()}
-                           >
-                             [Plantnet] 
-                           </a>
-                         </div>
-                      )}
-
-                      <div className="grid grid-cols-2 gap-2">
-                        {currentFlashcard?.family && (
-                          <div>
-                            <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Family</h4>
-                            <p className="font-medium bg-slate-100 dark:bg-slate-700/50 inline-block px-2 py-0.5 rounded-lg text-sm">{currentFlashcard?.family}</p>
-                          </div>
-                        )}
-                        
-                        {currentFlashcard?.parts && (
-                          <div>
-                            <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Parts (अङ्ग)</h4>
-                            <p className="font-serif">{currentFlashcard?.parts}</p>
-                          </div>
-                        )}
-                      </div>
-
-                      {currentFlashcard?.rasa && (
-                        <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg">
-                          <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">Properties</h4>
-                          <p className="text-sm text-slate-700 dark:text-slate-300 font-serif leading-relaxed">
-                            <span className="text-emerald-600 dark:text-emerald-400">रस:</span> {currentFlashcard?.rasa} | 
-                            <span className="text-emerald-600 dark:text-emerald-400 ml-2">गुण:</span> {currentFlashcard?.guna} <br/>
-                            <span className="text-emerald-600 dark:text-emerald-400">वीर्य:</span> {currentFlashcard?.veerya} | 
-                            <span className="text-emerald-600 dark:text-emerald-400 ml-2">विपाक:</span> {currentFlashcard?.vipaka}
-                          </p>
-                        </div>
-                      )}
-
-                      {currentFlashcard?.indications && (
-                        <div>
-                          <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Indications (रोगघ्नता)</h4>
-                          <p className="leading-relaxed font-serif">{currentFlashcard?.indications}</p>
-                        </div>
-                      )}
-                   </div>
-                   
-                   <p className="text-center text-xs text-slate-400 mt-4 animate-pulse uppercase tracking-widest">Tap anywhere for next card</p>
-                </div>
-              )}
-            </div>
-
-            {/* Flashcard Actions */}
-            <div className="flex gap-4 mt-8 w-full">
-              <button 
-                onClick={(e) => toggleBookmark(currentFlashcard?.name, e)}
-                className={`flex-1 py-4 rounded-2xl flex items-center justify-center gap-2 font-medium transition-colors border ${bookmarkedIds.includes(currentFlashcard?.name) ? 'bg-rose-50 border-rose-200 text-rose-600 dark:bg-rose-900/20 dark:border-rose-800 dark:text-rose-400' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700'}`}
-              >
-                {bookmarkedIds.includes(currentFlashcard?.name) ? <BookmarkCheck size={20} /> : <Bookmark size={20} />} 
-                {bookmarkedIds.includes(currentFlashcard?.name) ? 'Saved' : 'Save'}
-              </button>
-              
-              <button 
-                onClick={handleNextCard}
-                className="flex-1 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center gap-2 font-medium transition-colors shadow-lg shadow-emerald-500/30"
-              >
-                <Shuffle size={20} /> Skip
-              </button>
-            </div>
-
-          </div>
+        {!loading && activeTab === 'flashcards' && (
+          <FlashcardsView
+            drugsData={drugsData}
+            theme={theme}
+            ttsEnabled={ttsEnabled}
+            bookmarkedIds={bookmarkedIds}
+            seenDrugs={seenDrugsLocal}
+            onToggleBookmark={toggleBookmark}
+            onPreviewImage={setPreviewImage}
+          />
         )}
 
         {/* TAB 3: SWIPE */}
         {!loading && activeTab === 'swipe' && (
-          <div className="max-w-lg mx-auto w-full pt-4 pb-12 flex flex-col items-center">
+          <SwipeView
+            swipeDeck={swipeDeck}
+            swipeIndex={swipeIndex}
+            swipeFlipped={swipeFlipped}
+            setSwipeFlipped={setSwipeFlipped}
+            swipeSettings={swipeSettings}
+            setSwipeSettings={setSwipeSettings}
+            onStartSession={startSwipeSession}
+            onSwipe={handleSwipe}
+            theme={theme}
+            ttsEnabled={ttsEnabled}
+            onPreviewImage={setPreviewImage}
+          />
+        )}
 
-            {/* Swipe Settings */}
-            <div className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 mb-6 text-sm">
-              <h3 className="font-bold mb-3 flex items-center gap-2">
-                <Settings2 size={16} /> Swipe Settings
-              </h3>
-              <div className="flex flex-col gap-3">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="rounded border-slate-300 text-emerald-500 focus:ring-emerald-500"
-                    checked={swipeSettings.noRepeat}
-                    onChange={(e) => setSwipeSettings({...swipeSettings, noRepeat: e.target.checked})}
-                  />
-                  <span>Don't repeat drugs I already know</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="rounded border-slate-300 text-emerald-500 focus:ring-emerald-500"
-                    checked={swipeSettings.randomOrder}
-                    onChange={(e) => setSwipeSettings({...swipeSettings, randomOrder: e.target.checked})}
-                  />
-                  <span>Show drugs in random order</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="rounded border-slate-300 text-emerald-500 focus:ring-emerald-500"
-                    checked={swipeSettings.repeatDontKnow}
-                    onChange={(e) => setSwipeSettings({...swipeSettings, repeatDontKnow: e.target.checked})}
-                  />
-                  <span>Repeat "I don't know" cards at the end</span>
-                </label>
-
-                <button
-                  onClick={startSwipeSession}
-                  className="mt-2 py-2 px-4 bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:hover:bg-emerald-800/40 text-emerald-700 dark:text-emerald-300 rounded-lg font-medium transition-colors text-center"
-                >
-                  Restart Session with Current Settings
-                </button>
-              </div>
-            </div>
-
-            {swipeIndex >= swipeDeck.length ? (
-              <div className="w-full min-h-[400px] flex flex-col items-center justify-center text-center space-y-4">
-                 <div className="w-20 h-20 bg-emerald-100 dark:bg-emerald-900/30 rounded-full flex items-center justify-center text-emerald-500 mb-2">
-                    <Check size={40} />
-                 </div>
-                 <h2 className="text-2xl font-bold">Session Complete!</h2>
-                 <p className="text-slate-500 dark:text-slate-400">You've reviewed all cards in this session.</p>
-                 <button
-                   onClick={startSwipeSession}
-                   className="mt-4 py-3 px-8 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-medium transition-colors shadow-lg shadow-emerald-500/30"
-                 >
-                   Start New Session
-                 </button>
-              </div>
-            ) : (
-              <>
-                <p className="text-center text-slate-500 dark:text-slate-400 mb-4 font-medium">
-                  Card {swipeIndex + 1} of {swipeDeck.length}
-                </p>
-
-                {/* Swipe Card Container */}
-                <div
-                  className={`w-full min-h-[460px] rounded-3xl p-8 cursor-pointer border-2 transition-all duration-500 flex flex-col justify-center relative shadow-xl hover:shadow-2xl overflow-hidden ${
-                    swipeFlipped
-                      ? theme === 'black' ? 'bg-black border-emerald-500/50' : theme === 'dark' ? 'bg-slate-800 border-emerald-500/50' : 'bg-white border-emerald-400'
-                      : theme === 'black' ? 'bg-gradient-to-br from-emerald-950/40 to-black border-zinc-800' : theme === 'dark' ? 'bg-gradient-to-br from-emerald-900/40 to-slate-800 border-slate-700' : 'bg-gradient-to-br from-emerald-50 to-white border-slate-200'
-                  }`}
-                  onClick={(e) => {
-                    if (!swipeFlipped) {
-                      setSwipeFlipped(true);
-                      if (ttsEnabled) {
-                        speakText(generateSpokenText(swipeDeck[swipeIndex]));
-                      }
-                    } else {
-                      // Handled by inner div click handlers when flipped
-                    }
-                  }}
-                >
-                  {/* Absolute positioning for left/right tap areas when flipped */}
-                  {swipeFlipped && (
-                    <>
-                      <div
-                        className="absolute inset-y-0 left-0 w-1/2 bg-rose-500/0 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors z-10 flex items-center justify-start pl-4 group/left"
-                        onClick={(e) => handleSwipe(false, e)}
-                        title="I Don't Know"
-                      >
-                         <div className="opacity-0 group-hover/left:opacity-100 transition-opacity bg-white dark:bg-slate-800 p-2 rounded-full shadow-lg border border-slate-100 dark:border-slate-700">
-                           <X className="text-rose-500" size={24} />
-                         </div>
-                      </div>
-                      <div
-                        className="absolute inset-y-0 right-0 w-1/2 bg-emerald-500/0 hover:bg-emerald-500/10 dark:hover:bg-emerald-500/20 transition-colors z-10 flex items-center justify-end pr-4 group/right"
-                        onClick={(e) => handleSwipe(true, e)}
-                        title="I Know"
-                      >
-                        <div className="opacity-0 group-hover/right:opacity-100 transition-opacity bg-white dark:bg-slate-800 p-2 rounded-full shadow-lg border border-slate-100 dark:border-slate-700">
-                           <Check className="text-emerald-500" size={24} />
-                         </div>
-                      </div>
-                    </>
-                  )}
-
-                  {!swipeFlipped ? (
-                    <div className="text-center space-y-4 relative z-0">
-                      <div className="w-20 h-20 mx-auto bg-emerald-100 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-4 border-4 border-white dark:border-slate-800 shadow-md">
-                         <Layers className="text-emerald-500" size={36} />
-                      </div>
-                      <h2 className="text-4xl font-bold text-slate-800 dark:text-white">{swipeDeck[swipeIndex]?.name}</h2>
-                      <p className="text-sm text-slate-400 font-medium uppercase tracking-widest mt-12 animate-pulse">Tap to reveal</p>
-                    </div>
-                  ) : (
-                    <div className="h-full flex flex-col animation-fadeIn relative z-0">
-                       <div className="border-b pb-4 mb-4 border-slate-100 dark:border-slate-700 pointer-events-auto">
-                         <div className="flex justify-between items-start">
-                            <div>
-                              <h2 className="text-2xl font-bold flex items-center gap-2">
-                                {swipeDeck[swipeIndex]?.name}
-                              </h2>
-                              <p className="text-slate-500 dark:text-slate-400 italic">{swipeDeck[swipeIndex]?.botanical}</p>
-                            </div>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); speakText(generateSpokenText(swipeDeck[swipeIndex]), e); }}
-                              className="p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-500 z-20 relative"
-                            >
-                              <Volume2 size={20} />
-                            </button>
-                         </div>
-                       </div>
-
-                       <div className="space-y-4 flex-grow overflow-y-auto pr-2 custom-scrollbar text-sm sm:text-base pointer-events-none">
-                          {swipeDeck[swipeIndex]?.image && (
-                            <div className="w-full h-40 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 mb-2 bg-white dark:bg-slate-900 relative group pointer-events-auto">
-                              <img
-                                src={getImageUrl(swipeDeck[swipeIndex].image)}
-                                alt={swipeDeck[swipeIndex].name}
-                                className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPreviewImage(getImageUrl(swipeDeck[swipeIndex].image));
-                                }}
-                              />
-                            </div>
-                          )}
-
-                          {swipeDeck[swipeIndex]?.botanical && (
-                             <div className="mb-4 flex items-center justify-center gap-3 w-full flex-wrap pointer-events-auto">
-                               <a
-                                 href={getWikimediaUrl(swipeDeck[swipeIndex].botanical)}
-                                 target="_blank"
-                                 rel="noopener noreferrer"
-                                 className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline z-20 relative"
-                                 onClick={(e) => e.stopPropagation()}
-                               >
-                                 [Wikimedia]
-                               </a>
-                               <a
-                                 href={getFOIUrl(swipeDeck[swipeIndex].botanical)}
-                                 target="_blank"
-                                 rel="noopener noreferrer"
-                                 className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline z-20 relative"
-                                 onClick={(e) => e.stopPropagation()}
-                               >
-                                 [FOI]
-                               </a>
-                               <a
-                                 href={getPlantnetUrl(swipeDeck[swipeIndex].botanical)}
-                                 target="_blank"
-                                 rel="noopener noreferrer"
-                                 className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline z-20 relative"
-                                 onClick={(e) => e.stopPropagation()}
-                               >
-                                 [Plantnet]
-                               </a>
-                             </div>
-                          )}
-
-                          <div className="grid grid-cols-2 gap-2">
-                            {swipeDeck[swipeIndex]?.family && (
-                              <div>
-                                <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Family</h4>
-                                <p className="font-medium bg-slate-100 dark:bg-slate-700/50 inline-block px-2 py-0.5 rounded-lg text-sm">{swipeDeck[swipeIndex]?.family}</p>
-                              </div>
-                            )}
-
-                            {swipeDeck[swipeIndex]?.parts && (
-                              <div>
-                                <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Parts (अङ्ग)</h4>
-                                <p className="font-serif">{swipeDeck[swipeIndex]?.parts}</p>
-                              </div>
-                            )}
-                          </div>
-
-                          {swipeDeck[swipeIndex]?.rasa && (
-                            <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg">
-                              <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">Properties</h4>
-                              <p className="text-sm text-slate-700 dark:text-slate-300 font-serif leading-relaxed">
-                                <span className="text-emerald-600 dark:text-emerald-400">रस:</span> {swipeDeck[swipeIndex]?.rasa} |
-                                <span className="text-emerald-600 dark:text-emerald-400 ml-2">गुण:</span> {swipeDeck[swipeIndex]?.guna} <br/>
-                                <span className="text-emerald-600 dark:text-emerald-400">वीर्य:</span> {swipeDeck[swipeIndex]?.veerya} |
-                                <span className="text-emerald-600 dark:text-emerald-400 ml-2">विपाक:</span> {swipeDeck[swipeIndex]?.vipaka}
-                              </p>
-                            </div>
-                          )}
-
-                          {swipeDeck[swipeIndex]?.indications && (
-                            <div>
-                              <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-1">Indications (रोगघ्नता)</h4>
-                              <p className="leading-relaxed font-serif">{swipeDeck[swipeIndex]?.indications}</p>
-                            </div>
-                          )}
-                       </div>
-
-                       <div className="flex justify-between w-full mt-4 text-xs font-bold tracking-wider pointer-events-none">
-                          <span className="text-rose-400 uppercase">← Don't Know</span>
-                          <span className="text-emerald-400 uppercase">I Know →</span>
-                       </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+        {/* TAB 4: QUIZ */}
+        {!loading && activeTab === 'quiz' && (
+          <QuizView
+            drugsData={drugsData}
+            bookmarkedIds={bookmarkedIds}
+            theme={theme}
+            ttsEnabled={ttsEnabled}
+          />
         )}
       </main>
 
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-lg pb-safe ${
+          theme === 'black'
+            ? 'bg-black/90 border-zinc-800'
+            : theme === 'dark'
+            ? 'bg-slate-900/90 border-slate-800'
+            : 'bg-white/90 border-slate-200'
+        }`}
+      >
+        <div className="grid grid-cols-4 h-16">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+                  active
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Icon size={20} strokeWidth={active ? 2.4 : 1.9} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Floating Compare Pill */}
+      {compareDrugs.length > 0 && activeTab === 'list' && (
+        <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-30 flex items-center gap-2 bg-slate-900 dark:bg-emerald-600 text-white px-4 py-2.5 rounded-2xl shadow-xl">
+          <GitCompare size={17} />
+          <span className="text-xs sm:text-sm font-semibold">
+            {compareDrugs.map((d) => d.name).join(' vs ')}
+          </span>
+          {compareDrugs.length === 2 && (
+            <button
+              onClick={() => setCompareModalOpen(true)}
+              className="ml-1 px-2.5 py-1 rounded-lg bg-emerald-500 dark:bg-white dark:text-emerald-700 text-white text-xs font-bold"
+            >
+              Compare
+            </button>
+          )}
+          <button
+            onClick={() => setCompareDrugs([])}
+            className="p-1 hover:opacity-75"
+            aria-label="Clear compare"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* Mobile / Tablet Drug Detail Sheet */}
+      {mobileDetailOpen && selectedDrug && (
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center animation-fadeIn"
+          onClick={() => setMobileDetailOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full sm:max-w-2xl max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden ${cardBgClass}`}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-extrabold">{selectedDrug.name}</h2>
+                <p className="text-xs sm:text-sm italic text-slate-500 dark:text-slate-400">
+                  {selectedDrug.botanical}
+                  {selectedDrug.family ? ` · ${selectedDrug.family}` : ''}
+                </p>
+              </div>
+              <button
+                onClick={() => setMobileDetailOpen(false)}
+                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label="Close"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto custom-scrollbar">
+              <DrugDetailContent
+                drug={selectedDrug}
+                theme={theme}
+                isBookmarked={bookmarkedIds.includes(selectedDrug.name)}
+                onToggleBookmark={toggleBookmark}
+                isKnown={seenDrugsLocal.includes(selectedDrug.name)}
+                onToggleKnown={toggleKnown}
+                isCompared={compareDrugs.some((d) => d.name === selectedDrug.name)}
+                onToggleCompare={toggleCompare}
+                note={drugNotes[selectedDrug.name] || ''}
+                onSaveNote={handleSaveNote}
+                onPreviewImage={setPreviewImage}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Compare Modal */}
+      {compareModalOpen && (
+        <CompareModal
+          drugs={compareDrugs}
+          theme={theme}
+          onClose={() => setCompareModalOpen(false)}
+          onRemove={(name) => {
+            setCompareDrugs((prev) => {
+              const next = prev.filter((d) => d.name !== name);
+              if (next.length === 0) setCompareModalOpen(false);
+              return next;
+            });
+          }}
+        />
+      )}
+
+      {/* Study Progress Modal */}
+      {statsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animation-fadeIn"
+          onClick={() => setStatsModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-5 ${cardBgClass}`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold flex items-center gap-2">
+                <Sparkles size={18} className="text-emerald-500" /> Study Progress
+              </h3>
+              <button
+                onClick={() => setStatsModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm font-medium">
+                <span>Mastered Drugs</span>
+                <span>
+                  {seenDrugsLocal.length} / {drugsData.length}
+                </span>
+              </div>
+              <div className="w-full h-3 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all"
+                  style={{
+                    width: `${
+                      drugsData.length
+                        ? Math.round((seenDrugsLocal.length / drugsData.length) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-center">
+              <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70">
+                <span className="text-2xl font-extrabold text-rose-500 block">
+                  {bookmarkedIds.length}
+                </span>
+                <span className="text-xs text-slate-500">Saved Drugs</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70">
+                <span className="text-2xl font-extrabold text-amber-500 block">
+                  {Object.keys(drugNotes).length}
+                </span>
+                <span className="text-xs text-slate-500">Personal Notes</span>
+              </div>
+            </div>
+
+            <button
+              onClick={resetAllProgress}
+              className="w-full py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <RotateCcw size={15} /> Reset Mastery & Quiz Streak
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Global Image Preview Modal */}
       {previewImage && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 animation-fadeIn"
           onClick={() => setPreviewImage(null)}
         >
           <div className="relative max-w-5xl max-h-full flex items-center justify-center">
-            <button 
+            <button
               className="absolute -top-12 right-0 sm:-right-12 bg-white/10 hover:bg-white/20 text-white p-2 rounded-full backdrop-blur-sm transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
@@ -946,35 +1058,33 @@ export default function App() {
             >
               <X size={24} />
             </button>
-            <img 
-              src={previewImage} 
-              alt="Preview" 
-              className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
-              onClick={(e) => e.stopPropagation()} 
+            <img
+              src={previewImage}
+              alt="Preview"
+              className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
             />
           </div>
         </div>
       )}
 
-      {/* Global Styles for Animations and Scrollbars */}
-      <style dangerouslySetInnerHTML={{__html: `
-        .animation-fadeIn {
-          animation: fadeIn 0.4s ease-in-out forwards;
+      {/* Global Styles */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+        .pb-safe {
+          padding-bottom: env(safe-area-inset-bottom, 0px);
         }
-        .animation-slideDown {
-          animation: slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-          transform-origin: top;
+        .animation-fadeIn {
+          animation: fadeIn 0.28s ease-out forwards;
         }
         @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(5px); }
+          from { opacity: 0; transform: translateY(4px); }
           to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes slideDown {
-          from { opacity: 0; transform: scaleY(0.95); }
-          to { opacity: 1; transform: scaleY(1); }
         }
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;
+          height: 6px;
         }
         .custom-scrollbar::-webkit-scrollbar-track {
           background: transparent;
@@ -986,7 +1096,9 @@ export default function App() {
         .dark .custom-scrollbar::-webkit-scrollbar-thumb {
           background-color: #475569;
         }
-      `}} />
+      `,
+        }}
+      />
     </div>
   );
 }

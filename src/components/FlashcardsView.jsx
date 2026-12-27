@@ -40,6 +40,9 @@ export default function FlashcardsView({
   onToggleBookmark,
   onToggleKnown,
   onPreviewImage,
+  showMnemonic,
+  onToggleMnemonic,
+  onOpenMnemonicGuide,
 }) {
   const [deckMode, setDeckMode] = useState('all'); // 'all' | 'saved' | 'unseen'
   const [index, setIndex] = useState(0);
@@ -189,8 +192,28 @@ export default function FlashcardsView({
         </div>
 
         {deck.length > 0 && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={onToggleMnemonic}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                showMnemonic
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/30 dark:border-emerald-800 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+              title="Toggle KaKU mnemonic on card front"
+            >
+              Clue: {showMnemonic ? 'On' : 'Off'}
+            </button>
+            {onOpenMnemonicGuide && (
+              <button
+                onClick={onOpenMnemonicGuide}
+                className="px-1.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                title="Mnemonic Guide (Rasa · Vipaka · Veerya)"
+              >
+                ?
+              </button>
+            )}
+            <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 ml-1">
               {index + 1} / {deck.length}
             </span>
             <button
@@ -271,7 +294,7 @@ export default function FlashcardsView({
                 <h2 className="text-3xl sm:text-4xl font-bold text-slate-800 dark:text-white tracking-tight">
                   {currentCard.name}
                 </h2>
-                {(() => {
+                {showMnemonic && (() => {
                   const clue = getRasaVipakaVeeryaClue(currentCard);
                   return clue ? (
                     <div className="inline-flex flex-col items-center gap-1">

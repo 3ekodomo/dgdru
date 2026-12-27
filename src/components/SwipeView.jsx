@@ -46,6 +46,9 @@ export default function SwipeView({
   ttsEnabled,
   ttsRate,
   onPreviewImage,
+  showMnemonic,
+  onToggleMnemonic,
+  onOpenMnemonicGuide,
 }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -262,13 +265,34 @@ export default function SwipeView({
         </div>
       ) : (
         <>
-          {/* Progress Bar */}
+          {/* Progress Bar + Clue Toggle */}
           <div className="w-full mb-4">
-            <div className="flex justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+            <div className="flex justify-between items-center text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
               <span>
-                Card {swipeIndex + 1} of {swipeDeck.length}
+                Card {swipeIndex + 1} of {swipeDeck.length} ({progressPct}%)
               </span>
-              <span>{progressPct}%</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={onToggleMnemonic}
+                  className={`px-2.5 py-0.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    showMnemonic
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/30 dark:border-emerald-800 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                  title="Toggle KaKU mnemonic on card front"
+                >
+                  Clue: {showMnemonic ? 'On' : 'Off'}
+                </button>
+                {onOpenMnemonicGuide && (
+                  <button
+                    onClick={onOpenMnemonicGuide}
+                    className="px-1.5 py-0.5 rounded-lg text-xs font-bold text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                    title="Mnemonic Guide (Rasa · Vipaka · Veerya)"
+                  >
+                    ?
+                  </button>
+                )}
+              </div>
             </div>
             <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
               <div
@@ -358,7 +382,7 @@ export default function SwipeView({
                 <h2 className="text-3xl sm:text-4xl font-bold text-slate-800 dark:text-white">
                   {currentDrug?.name}
                 </h2>
-                {(() => {
+                {showMnemonic && (() => {
                   const clue = getRasaVipakaVeeryaClue(currentDrug);
                   return clue ? (
                     <div className="inline-flex flex-col items-center gap-1">

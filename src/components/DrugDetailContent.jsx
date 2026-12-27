@@ -15,6 +15,8 @@ import {
   ChevronDown,
   ChevronUp,
   Leaf,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   getImageUrl,
@@ -44,11 +46,13 @@ export default function DrugDetailContent({
   const [editingNote, setEditingNote] = useState(false);
   const [draftNote, setDraftNote] = useState(note || '');
   const [showMore, setShowMore] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setDraftNote(note || '');
     setEditingNote(false);
     setShowMore(false);
+    setCopied(false);
   }, [drug?.name, note]);
 
   if (!drug) return null;
@@ -58,6 +62,26 @@ export default function DrugDetailContent({
   const handleSave = () => {
     onSaveNote(drug.name, draftNote.trim());
     setEditingNote(false);
+  };
+
+  const handleCopySummary = (e) => {
+    e.stopPropagation();
+    const lines = [
+      `${drug.name}${drug.botanical ? ` (${drug.botanical})` : ''}`,
+      drug.family ? `Family: ${drug.family}` : null,
+      drug.synonyms ? `Synonyms: ${drug.synonyms}` : null,
+      drug.habit ? `Habit: ${drug.habit}` : null,
+      drug.parts ? `Parts Used: ${drug.parts}` : null,
+      `Rasa: ${drug.rasa || '-'} | Guna: ${drug.guna || '-'} | Veerya: ${drug.veerya || '-'} | Vipaka: ${drug.vipaka || '-'}`,
+      drug.dosha ? `Dosha: ${drug.dosha}` : null,
+      drug.agrya ? `Agrya: ${drug.agrya}` : null,
+      drug.karma ? `Karma: ${drug.karma}` : null,
+      drug.indications ? `Indications: ${drug.indications}` : null,
+    ].filter(Boolean);
+    navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
   };
 
   return (
@@ -117,6 +141,19 @@ export default function DrugDetailContent({
             {isCompared ? 'In Compare' : 'Compare'}
           </button>
         )}
+
+        <button
+          onClick={handleCopySummary}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors border ${
+            copied
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300'
+              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700'
+          }`}
+          title="Copy formatted drug summary"
+        >
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? 'Copied' : 'Copy'}
+        </button>
       </div>
 
       <div className={`flex flex-col ${compact ? '' : 'md:flex-row'} gap-5`}>

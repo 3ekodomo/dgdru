@@ -19,6 +19,8 @@ import {
   RotateCcw,
   Sparkles,
   StickyNote,
+  Shuffle,
+  ArrowUp,
 } from 'lucide-react';
 import {
   RASA_OPTIONS,
@@ -57,6 +59,7 @@ export default function App() {
     vipaka: '',
     family: '',
     habit: '',
+    status: 'all', // 'all' | 'unmastered' | 'mastered' | 'notes'
     bookmarksOnly: false,
   });
 
@@ -67,6 +70,12 @@ export default function App() {
   const [compareDrugs, setCompareDrugs] = useState([]);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
+  const [mnemonicGuideOpen, setMnemonicGuideOpen] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [showMnemonic, setShowMnemonic] = useState(() => {
+    const saved = localStorage.getItem('ayurveda-show-mnemonic');
+    return saved === null ? true : saved === 'true';
+  });
 
   // Persisted user data
   const [bookmarkedIds, setBookmarkedIds] = useState([]);
@@ -142,11 +151,22 @@ export default function App() {
     localStorage.setItem('ayurveda-theme', theme);
   }, [theme]);
 
+  useEffect(() => {
+    localStorage.setItem('ayurveda-show-mnemonic', String(showMnemonic));
+  }, [showMnemonic]);
+
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 450);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (previewImage) setPreviewImage(null);
+        else if (mnemonicGuideOpen) setMnemonicGuideOpen(false);
         else if (compareModalOpen) setCompareModalOpen(false);
         else if (statsModalOpen) setStatsModalOpen(false);
         else if (mobileDetailOpen) setMobileDetailOpen(false);
@@ -162,7 +182,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, previewImage, compareModalOpen, statsModalOpen, mobileDetailOpen]);
+  }, [activeTab, previewImage, mnemonicGuideOpen, compareModalOpen, statsModalOpen, mobileDetailOpen]);
 
   const toggleTheme = () =>
     setTheme((prev) => {
@@ -283,19 +303,32 @@ export default function App() {
       filters.vipaka,
       filters.family,
       filters.habit,
+      filters.status !== 'all',
       filters.bookmarksOnly,
     ].filter(Boolean).length;
   }, [filters]);
 
   const clearAllFilters = () => {
     setSearchQuery('');
-    setFilters({ rasa: '', veerya: '', vipaka: '', family: '', habit: '', bookmarksOnly: false });
+    setFilters({
+      rasa: '',
+      veerya: '',
+      vipaka: '',
+      family: '',
+      habit: '',
+      status: 'all',
+      bookmarksOnly: false,
+    });
   };
 
   const processedDrugs = useMemo(() => {
-    const filtered = drugsData.filter((d) =>
-      matchesSearchAndFilters(d, searchQuery, filters, bookmarkedIds)
-    );
+    const filtered = drugsData.filter((d) => {
+      if (!matchesSearchAndFilters(d, searchQuery, filters, bookmarkedIds)) return false;
+      if (filters.status === 'mastered') return seenDrugsLocal.includes(d.name);
+      if (filters.status === 'unmastered') return !seenDrugsLocal.includes(d.name);
+      if (filters.status === 'notes') return Boolean(drugNotes[d.name]);
+      return true;
+    });
     if (sortMode === 'name') {
       filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     } else if (sortMode === 'family') {
@@ -306,7 +339,7 @@ export default function App() {
       );
     }
     return filtered;
-  }, [drugsData, searchQuery, filters, sortMode, bookmarkedIds]);
+  }, [drugsData, searchQuery, filters, sortMode, bookmarkedIds, seenDrugsLocal, drugNotes]);
 
   const handleSelectDrug = (drug) => {
     setSelectedDrug(drug);
@@ -527,6 +560,21 @@ export default function App() {
                   <option value="family">Sort: Family</option>
                 </select>
 
+                {/* Random Drug ("Surprise Me") */}
+                <button
+                  onClick={() => {
+                    const list = processedDrugs.length > 0 ? processedDrugs : drugsData;
+                    if (list.length === 0) return;
+                    const pick = list[Math.floor(Math.random() * list.length)];
+                    handleSelectDrug(pick);
+                  }}
+                  className={`px-3 py-2 rounded-xl border text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${cardBgClass} hover:bg-slate-100 dark:hover:bg-slate-800`}
+                  title="Pick a random drug to study"
+                >
+                  <Shuffle size={15} className="text-emerald-500" />
+                  <span className="hidden sm:inline">Random</span>
+                </button>
+
                 {/* Grid / List Toggle */}
                 <div className="flex bg-slate-200/60 dark:bg-slate-800 p-1 rounded-xl">
                   <button
@@ -691,16 +739,41 @@ export default function App() {
                   </div>
                 </div>
 
-                {(activeFilterCount > 0 || searchQuery) && (
-                  <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                {/* Study Status Filter */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
+                      Progress:
+                    </span>
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'unmastered', label: 'To Review' },
+                      { id: 'mastered', label: 'Mastered' },
+                      { id: 'notes', label: 'With Notes' },
+                    ].map((s) => (
+                      <button
+                        key={s.id}
+                        onClick={() => setFilters((f) => ({ ...f, status: s.id }))}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                          filters.status === s.id
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(activeFilterCount > 0 || searchQuery) && (
                     <button
                       onClick={clearAllFilters}
                       className="text-xs font-semibold text-rose-500 hover:underline"
                     >
                       Clear all filters
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
 
@@ -908,6 +981,9 @@ export default function App() {
             onToggleBookmark={toggleBookmark}
             onToggleKnown={toggleKnown}
             onPreviewImage={setPreviewImage}
+            showMnemonic={showMnemonic}
+            onToggleMnemonic={() => setShowMnemonic((v) => !v)}
+            onOpenMnemonicGuide={() => setMnemonicGuideOpen(true)}
           />
         )}
 
@@ -930,6 +1006,9 @@ export default function App() {
             ttsEnabled={ttsEnabled}
             ttsRate={ttsRate}
             onPreviewImage={setPreviewImage}
+            showMnemonic={showMnemonic}
+            onToggleMnemonic={() => setShowMnemonic((v) => !v)}
+            onOpenMnemonicGuide={() => setMnemonicGuideOpen(true)}
           />
         )}
 
@@ -1150,6 +1229,67 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Mnemonic Guide Modal */}
+      {mnemonicGuideOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animation-fadeIn"
+          onClick={() => setMnemonicGuideOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4 ${cardBgClass}`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold">Mnemonic Code Guide (e.g. KaKU)</h3>
+              <button
+                onClick={() => setMnemonicGuideOpen(false)}
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Format: <strong>[Rasa][Vipaka][Veerya]</strong> — e.g. <strong>KaKU</strong> = Kashaya, Katu, Ushna.
+            </p>
+            <div className="grid grid-cols-3 gap-2.5 text-xs">
+              <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 space-y-1">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 block uppercase">Rasa</span>
+                <p><strong>M</strong> · Madhura</p>
+                <p><strong>A</strong> · Amla</p>
+                <p><strong>L</strong> · Lavana</p>
+                <p><strong>K</strong> · Katu</p>
+                <p><strong>T</strong> · Tikta</p>
+                <p><strong>Ka</strong> · Kashaya</p>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 space-y-1">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 block uppercase">Vipaka</span>
+                <p><strong>M</strong> · Madhura</p>
+                <p><strong>A</strong> · Amla</p>
+                <p><strong>K</strong> · Katu</p>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 space-y-1">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 block uppercase">Veerya</span>
+                <p className="text-orange-600 dark:text-orange-400"><strong>U</strong> · Ushna</p>
+                <p className="text-sky-600 dark:text-sky-400"><strong>S</strong> · Sheeta</p>
+                <p className="text-teal-600 dark:text-teal-400"><strong>An</strong> · Anushna</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scroll-to-Top Floating Button */}
+      {showScrollTop && activeTab === 'list' && (
+        <button
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-20 md:bottom-6 left-4 sm:left-6 z-30 p-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/30 transition-all"
+          title="Back to top"
+          aria-label="Back to top"
+        >
+          <ArrowUp size={18} />
+        </button>
       )}
 
       {/* Global Image Preview Modal */}

@@ -15,6 +15,7 @@ const QUIZ_TYPES = [
   { id: 'mixed', label: 'Mixed' },
   { id: 'botanical', label: 'Botanical Name' },
   { id: 'family', label: 'Family' },
+  { id: 'synonyms', label: 'Synonyms (पर्याय)' },
   { id: 'karma', label: 'Agrya / Karma' },
   { id: 'image', label: 'Identify Photo' },
 ];
@@ -43,7 +44,7 @@ export default function QuizView({ drugsData, bookmarkedIds, theme, ttsEnabled, 
   const buildQuestion = useCallback(() => {
     if (pool.length < 4) return;
 
-    const availableTypes = ['botanical', 'family', 'karma', 'image'];
+    const availableTypes = ['botanical', 'family', 'synonyms', 'karma', 'image'];
     let type = quizType === 'mixed' ? availableTypes[Math.floor(Math.random() * availableTypes.length)] : quizType;
 
     // Pick eligible target drug
@@ -51,6 +52,10 @@ export default function QuizView({ drugsData, bookmarkedIds, theme, ttsEnabled, 
     if (type === 'image') {
       const withImg = pool.filter((d) => d.image);
       if (withImg.length >= 4) candidates = withImg;
+      else type = 'botanical';
+    } else if (type === 'synonyms') {
+      const withSyn = pool.filter((d) => d.synonyms);
+      if (withSyn.length >= 4) candidates = withSyn;
       else type = 'botanical';
     } else if (type === 'karma') {
       const withKarma = pool.filter((d) => d.agrya || d.karma);
@@ -99,6 +104,9 @@ export default function QuizView({ drugsData, bookmarkedIds, theme, ttsEnabled, 
     } else if (type === 'family') {
       prompt = `Which botanical family does ${target.name} belong to?`;
       subPrompt = target.botanical || '';
+    } else if (type === 'synonyms') {
+      prompt = 'Which drug has these synonyms (पर्याय)?';
+      subPrompt = target.synonyms;
     } else if (type === 'karma') {
       prompt = 'Which drug matches these properties?';
       subPrompt = [
